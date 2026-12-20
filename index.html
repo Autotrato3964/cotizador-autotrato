@@ -123,7 +123,31 @@ async function lgVerificar(){
   }
   USUARIO=data;document.getElementById('login-screen').style.display='none';
   const u=document.getElementById('user-chip');if(u){u.textContent=data.nombre+' · Salir';u.style.display='inline-flex';}
+  presCargar();
 }
+/* ===== Presupuestos guardados: en la base, por mail del vendedor (se ven desde cualquier equipo) ===== */
+let PRES=null;
+const presLocal=()=>{try{return JSON.parse(localStorage.getItem('autotrato_presupuestos')||'{}')}catch(e){return {}}};
+const presGet=()=>PRES||presLocal();
+function presCache(){try{localStorage.setItem('autotrato_presupuestos',JSON.stringify(presGet()));}catch(e){}}
+async function presCargar(){
+  try{
+    const {data,error}=await sb.from('presupuestos').select('clave,nombre,fecha,datos').order('actualizado',{ascending:true});
+    if(error) throw error;
+    const db={};data.forEach(r=>db[r.clave]={nombre:r.nombre,fecha:r.fecha,datos:r.datos});
+    // los que estaban solo en este equipo se suben una vez
+    const loc=presLocal();PRES=db;
+    for(const k of Object.keys(loc)) if(!db[k]){PRES[k]=loc[k];await presSubir(k);}
+    presCache();
+  }catch(e){console.warn('[presupuestos] sin conexión con la base, uso los de este equipo',e);PRES=presLocal();}
+  renderSavedList();
+}
+async function presSubir(k){
+  const p=presGet()[k];if(!p||!USUARIO)return;
+  const {error}=await sb.from('presupuestos').upsert({vendedor_email:USUARIO.email,clave:k,nombre:p.nombre||'',fecha:p.fecha||'',datos:p.datos||{}},{onConflict:'vendedor_email,clave'});
+  if(error){console.warn(error);alert('⚠️ El presupuesto quedó guardado en este equipo, pero no se pudo subir a la base. Revisá la conexión.');}
+}
+async function presBorrar(k){ if(!USUARIO)return; const {error}=await sb.from('presupuestos').delete().eq('vendedor_email',USUARIO.email).eq('clave',k); if(error)console.warn(error); }
 function lgPaso(n){document.getElementById('lg-p1').style.display=n===1?'block':'none';document.getElementById('lg-p2').style.display=n===2?'block':'none';}
 async function lgEnviar(ev){
   ev&&ev.preventDefault();
@@ -214,6 +238,7 @@ document.addEventListener('DOMContentLoaded',lgVerificar);
       <input type="text" id="save-name" placeholder="Nombre del cliente para guardar..." style="flex:1;border:1.5px solid var(--gray-border);border-radius:7px;padding:8px 10px;font-size:13px;font-family:Inter,sans-serif;outline:none;">
       <button class="btn bp" onclick="guardarPresupuesto()" style="white-space:nowrap;">💾 Guardar</button>
     </div>
+    <div style="padding:8px 16px;border-bottom:1px solid var(--gray-border);"><input type="search" id="saved-q" oninput="renderSavedList()" placeholder="🔎 Buscar presupuesto por cliente…" style="width:100%;border:1.5px solid var(--gray-border);border-radius:7px;padding:7px 10px;font-size:13px;font-family:Inter,sans-serif;box-sizing:border-box"></div>
     <div class="saved-list" id="saved-list">
       <div class="saved-empty">No hay presupuestos guardados</div>
     </div>
@@ -1559,14 +1584,14 @@ function guardarPresupuesto(){
                  document.getElementById('tit-nombre').value.trim();
   if(!nombre){ alert('Ingresá un nombre para guardar'); return; }
   const datos = recopilarDatos();
-  const guardados = JSON.parse(localStorage.getItem('autotrato_presupuestos')||'{}');
+  const guardados = presGet();
   const key = nombre + '_' + Date.now();
   guardados[key] = {
     nombre,
     fecha: new Date().toLocaleDateString('es-AR'),
     datos
   };
-  localStorage.setItem('autotrato_presupuestos', JSON.stringify(guardados));
+  PRES = guardados; presCache(); presSubir(key);
   document.getElementById('save-name').value = '';
   presupuestoActivoKey = key;
   mostrarBannerActivo(nombre);
@@ -1576,11 +1601,11 @@ function guardarPresupuesto(){
 
 function actualizarPresupuesto(){
   if(!presupuestoActivoKey) return;
-  const guardados = JSON.parse(localStorage.getItem('autotrato_presupuestos')||'{}');
+  const guardados = presGet();
   if(!guardados[presupuestoActivoKey]) return;
   guardados[presupuestoActivoKey].datos = recopilarDatos();
   guardados[presupuestoActivoKey].fecha = new Date().toLocaleDateString('es-AR');
-  localStorage.setItem('autotrato_presupuestos', JSON.stringify(guardados));
+  PRES = guardados; presCache(); presSubir(presupuestoActivoKey);
   renderSavedList();
   // Feedback visual en el banner
   const btn = document.getElementById('btn-actualizar');
@@ -1607,7 +1632,7 @@ function mostrarBannerActivo(nombre){
 }
 
 function renderSavedList(){
-  const guardados = JSON.parse(localStorage.getItem('autotrato_presupuestos')||'{}');
+  const guardados = presGet();
   const keys = Object.keys(guardados);
   const count = document.getElementById('saved-count');
   if(count) count.textContent = keys.length;
@@ -1617,12 +1642,16 @@ function renderSavedList(){
     list.innerHTML = '<div class="saved-empty">No hay presupuestos guardados</div>';
     return;
   }
-  list.innerHTML = keys.reverse().map(key=>{
+  const q = ((document.getElementById('saved-q')||{}).value||'').trim().toLowerCase();
+  const vis = keys.reverse().filter(k=>!q || String(guardados[k].nombre||'').toLowerCase().includes(q));
+  if(!vis.length){ list.innerHTML = '<div class="saved-empty">Ningún presupuesto coincide con la búsqueda</div>'; return; }
+  const escH = t => String(t||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  list.innerHTML = vis.map(key=>{
     const p = guardados[key];
     const safeKey = encodeURIComponent(key);
     return `<div class="saved-item">
       <div>
-        <div class="si-name">👤 ${p.nombre}</div>
+        <div class="si-name">👤 ${escH(p.nombre)}</div>
         <div class="si-date">${p.fecha}</div>
       </div>
       <div class="si-btns">
@@ -1642,7 +1671,7 @@ function renderSavedList(){
 }
 
 function cargarPresupuesto(key){
-  const guardados = JSON.parse(localStorage.getItem('autotrato_presupuestos')||'{}');
+  const guardados = presGet();
   if(!guardados[key]) return;
   if(!confirm('¿Cargar presupuesto de ' + guardados[key].nombre + '? Se van a reemplazar los datos actuales.')) return;
   cargarDatos(guardados[key].datos);
@@ -1654,11 +1683,11 @@ function cargarPresupuesto(key){
 }
 
 function eliminarPresupuesto(key){
-  const guardados = JSON.parse(localStorage.getItem('autotrato_presupuestos')||'{}');
+  const guardados = presGet();
   if(!guardados[key]) return;
   if(!confirm('¿Eliminar presupuesto de ' + guardados[key].nombre + '?')) return;
   delete guardados[key];
-  localStorage.setItem('autotrato_presupuestos', JSON.stringify(guardados));
+  PRES = guardados; presCache(); presBorrar(key);
   renderSavedList();
 }
 
