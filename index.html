@@ -116,16 +116,43 @@ window.handleGoogleLogin = function(response) {
       if (errEl) errEl.style.display = 'block';
       return;
     }
+    try { localStorage.setItem('autotrato_sesion', JSON.stringify({email: email, exp: Date.now() + 12*3600*1000})); } catch(_) {}
     var screen = document.getElementById('login-screen');
     if (screen) screen.style.display = 'none';
   } catch(e) { console.error('Login error:', e); }
 };
 </script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+(function(){
+  // Sesión recordada 12 hs (evita volver a pedir login en el celu cada vez)
+  try {
+    var s = JSON.parse(localStorage.getItem('autotrato_sesion') || 'null');
+    if (s && s.exp > Date.now() && /@autotrato\.com\.ar$/i.test(s.email || '')) {
+      document.documentElement.classList.add('sesion-ok');
+    }
+  } catch(_) {}
+})();
+document.addEventListener('DOMContentLoaded', function(){
+  if (document.documentElement.classList.contains('sesion-ok')) {
+    var sc = document.getElementById('login-screen'); if (sc) sc.style.display = 'none';
+    return;
+  }
+  // Google no permite iniciar sesión desde navegadores internos (WhatsApp, Instagram, Facebook, Gmail, etc.)
+  var ua = navigator.userAgent || '';
+  if (/WhatsApp|Instagram|FBAN|FBAV|FB_IAB|Line\/|GSA\/|; wv\)|Twitter|TikTok/i.test(ua)) {
+    var m = document.getElementById('login-inapp'); if (m) m.style.display = 'block';
+  }
+  // Botón de Google al ancho de la pantalla
+  var b = document.querySelector('.g_id_signin');
+  if (b) b.setAttribute('data-width', String(Math.min(300, Math.max(200, window.innerWidth - 80))));
+});
+</script>
+<style>.sesion-ok #login-screen{display:none!important;}</style>
 </head>
 <body>
 <style>
-#login-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;background:#f8f9fc;position:fixed;top:0;left:0;width:100%;z-index:9999;}
+#login-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;min-height:100dvh;overflow-y:auto;background:#f8f9fc;position:fixed;top:0;left:0;width:100%;z-index:9999;}
 #login-box{background:#fff;border-radius:16px;box-shadow:0 4px 32px rgba(233,30,140,0.12);padding:48px 40px;text-align:center;max-width:380px;width:90%;}
 #login-logo{font-size:28px;font-weight:900;color:#e91e8c;margin-bottom:4px;}
 #login-logo span{color:#1a1a2e;}
@@ -133,6 +160,8 @@ window.handleGoogleLogin = function(response) {
 #login-title{font-size:16px;font-weight:600;color:#1a1a2e;margin-bottom:8px;}
 #login-desc{font-size:13px;color:#64748b;margin-bottom:28px;}
 #login-error{color:#e53e3e;font-size:13px;margin-top:16px;display:none;}
+#login-inapp{display:none;margin-top:18px;font-size:13px;color:#1a1a2e;background:#fce4f3;border-radius:10px;padding:12px;line-height:1.45;}
+#r-monto{cursor:text;outline:none;}#r-monto:focus{box-shadow:inset 0 0 0 2px #e91e8c;}#r-monto.manual::after{content:" ✎";font-size:11px;color:#64748b;}
 #g-btn-wrap{display:flex;justify-content:center;}
 </style>
 <div id="login-screen">
@@ -157,6 +186,7 @@ window.handleGoogleLogin = function(response) {
       </div>
     </div>
     <div id="login-error">Solo se permite acceso con cuentas @autotrato.com.ar</div>
+    <div id="login-inapp">📱 Estás abriendo el cotizador desde una app (WhatsApp, Instagram…). Google no deja iniciar sesión ahí.<br><b>Tocá ⋮ o ••• y elegí "Abrir en Chrome" o "Abrir en Safari".</b></div>
   </div>
 </div>
 
@@ -410,6 +440,7 @@ window.handleGoogleLogin = function(response) {
           <option value="0.09">RIO NEGRO</option>
           <option value="0.10">LA PAMPA</option>
           <option value="0.05">CONTADO</option>
+          <option value="0.06">ESPECIAL</option>
           <option value="0">OTRO</option>
         </select>
       </div>
@@ -523,7 +554,7 @@ window.handleGoogleLogin = function(response) {
       <table class="excel-table" style="margin-bottom:12px;">
         <tr><td class="lbl">VEHÍCULO:</td><td class="val" id="r-vehiculo">—</td></tr>
         <tr><td class="lbl">CLIENTE:</td><td class="val" id="r-cliente">—</td></tr>
-        <tr><td class="lbl">MONTO A INTEGRAR:</td><td class="val pink" id="r-monto">—</td></tr>
+        <tr><td class="lbl">MONTO A INTEGRAR:</td><td class="val pink" id="r-monto" contenteditable="true" inputmode="numeric" spellcheck="false" title="Tocá para modificar el monto">—</td></tr>
         <tr><td class="lbl">RESERVA:</td><td class="val" id="r-reserva">—</td></tr>
         <tr>
           <td class="lbl">FINANCIACIÓN:&nbsp;
@@ -539,6 +570,8 @@ window.handleGoogleLogin = function(response) {
       </table>
       <div class="res-nota">Sujeto a apertura de crédito y reserva — Cotización válida por 24 hs.</div>
     </div>
+    <input type="hidden" id="monto-manual">
+    <div class="no-print" id="monto-hint" style="text-align:center;font-size:11px;color:#64748b;margin-top:8px;">✎ Tocá el <b>monto a integrar</b> para modificarlo a mano<span id="monto-reset" style="display:none"> · <a href="#" onclick="resetMontoManual();return false;" style="color:#e91e8c;font-weight:600;">volver al cálculo automático</a></span></div>
 
     <div class="btn-grp no-print">
       <button class="btn bp" onclick="imprimirPropuesta()">📄 Propuesta Cliente</button>
@@ -639,6 +672,19 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 const $=id=>document.getElementById(id);
 const v=id=>parseFloat($(id)?.value)||0;
+// Monto a integrar manual
+function montoManualVal(){const x=($('monto-manual')||{}).value;if(x===undefined||x==='')return null;const n=parseFloat(x);return isNaN(n)?null:n;}
+function resetMontoManual(){$('monto-manual').value='';actualizarResumen(lastData);}
+document.addEventListener('DOMContentLoaded',()=>{
+  const el=$('r-monto');if(!el)return;
+  el.addEventListener('focus',()=>{const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);});
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();el.blur();}});
+  el.addEventListener('blur',()=>{
+    const dig=(el.textContent||'').split(',')[0].replace(/[^0-9]/g,'');
+    $('monto-manual').value=dig?String(parseInt(dig,10)):'';
+    actualizarResumen(lastData);
+  });
+});
 const fmt=n=>{if(!n&&n!==0)return'—';return'$'+Math.round(n).toLocaleString('es-AR');};
 
 function toggleUsado(){$('usado-form').style.display=$('ofrece').value==='SI'?'block':'none';}
@@ -786,7 +832,10 @@ function actualizarResumen(d){
   $('r-vehiculo').textContent=[marca,modelo,ano].filter(Boolean).join(' ')||'—';
   $('r-cliente').textContent=clienteDisplay||'—';
   if(d){
-    $('r-monto').textContent=fmt(d.saldoCancelar>0?d.saldoCancelar:d.precioFinal);
+    const _man=montoManualVal();
+    if(document.activeElement!==$('r-monto')) $('r-monto').textContent=fmt(_man!=null?_man:(d.saldoCancelar>0?d.saldoCancelar:d.precioFinal));
+    $('r-monto').classList.toggle('manual',_man!=null);
+    $('monto-reset').style.display=_man!=null?'inline':'none';
     $('r-reserva').textContent=d.reserva?fmt(d.reserva)+' (se descuenta del total)':'—';
     $('r-financiacion').textContent=finLabel;
     $('r-cuotas').textContent=d.ncuotas&&d.montoC?`${d.ncuotas} cuotas de ${fmt(d.montoC)}`:'—';
@@ -1625,7 +1674,7 @@ function mostrarFormal(){
   // Precio con quebranto (monto final)
   const precioConQuebr = fmt(lastData.precioFinal + (v('cuotas')*v('monto-cuota')*0.012) + (v('quebr')||0));
   const reservaFmt = fmt(lastData.reserva);
-  const saldoFmt = fmt(lastData.saldoCancelar > 0 ? lastData.saldoCancelar : lastData.montoAIntegrar);
+  const saldoFmt = fmt(montoManualVal()!=null ? montoManualVal() : (lastData.saldoCancelar > 0 ? lastData.saldoCancelar : lastData.montoAIntegrar));
 
   // Financiación
   let finLine = '';
@@ -1710,6 +1759,7 @@ function limpiar(){
   });
   lastData=null;
   presupuestoActivoKey=null;
+  if($('monto-manual'))$('monto-manual').value='';
   const banner=document.getElementById('banner-activo');
   if(banner)banner.style.display='none';
   actualizarResumen(null);
