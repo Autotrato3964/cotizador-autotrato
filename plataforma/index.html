@@ -61,6 +61,23 @@ div.bt{opacity:.55;cursor:default;box-shadow:none}
 #user{display:flex;gap:8px;align-items:center;font-size:.8rem;color:var(--muted)}
 #user button{font:inherit;font-size:.78rem;border:1px solid var(--line);background:#fff;border-radius:99px;padding:4px 12px;color:var(--muted);cursor:pointer}
 .wrap{visibility:hidden}.listo .wrap{visibility:visible}
+.rec{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:0 2px 10px rgba(26,26,46,.04)}
+.rec h3{margin:0 0 10px;font-size:1rem;display:flex;align-items:center;gap:10px}
+.rec h3 button{margin-left:auto;font:inherit;font-size:.75rem;border:1px solid var(--line);background:#fff;border-radius:99px;padding:4px 12px;color:var(--muted);cursor:pointer}
+.recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.recs a,.recs div.r{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--line);text-decoration:none;color:var(--ink);background:#fff;transition:border-color .15s,transform .15s}
+.recs a:hover{border-color:var(--accent);transform:translateY(-1px)}
+.recs .ri{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.recs .ri svg{width:19px;height:19px}
+.recs b{display:block;font-size:.92rem}.recs small{color:var(--muted);font-size:.76rem}
+.recs div.r{opacity:.55}
+.recEd{display:flex;flex-direction:column;gap:8px}
+.recEd .fila{display:grid;grid-template-columns:1fr 1fr 2fr auto;gap:6px}
+.recEd input{font:inherit;font-size:.85rem;border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0}
+.recEd .bts{display:flex;gap:8px;justify-content:flex-end}
+.recEd button{font:inherit;font-size:.82rem;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
+.recEd button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (max-width:820px){.recEd .fila{grid-template-columns:1fr}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="auth.js"></script>
@@ -81,6 +98,7 @@ div.bt{opacity:.55;cursor:default;box-shadow:none}
       <div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span id="nota">Ves solo los módulos habilitados para tu usuario.</span></div>
     </nav>
   </div>
+  <section class="rec" id="recBox" hidden><h3>Recursos <span style="font-weight:500;color:var(--muted);font-size:.8rem">Accesos directos</span><button id="recEdit" hidden>Editar</button></h3><div id="recList"></div></section>
 </div>
 
 <script>
@@ -113,8 +131,58 @@ const d = new Date();
 document.getElementById("fecha").textContent = d.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
 const h = d.getHours();
 document.getElementById("saludo").innerHTML = (h < 13 ? "Buen día. " : h < 20 ? "Buenas tardes. " : "Buenas noches. ") + "¿A dónde <em>vamos</em> hoy?";
+/* ---------- Recursos: links fijos (políticas de fábrica, material de vendedores…) ---------- */
+const icoDrive = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+let REC = [], ES_ADMIN = false;
+async function recCargar() {
+  const { data, error } = await ATAuth.sb.from("recursos").select("*").order("orden");
+  if (error) { console.warn(error); return; }
+  REC = data || []; recPintar();
+}
+function recPintar() {
+  const box = document.getElementById("recBox"), list = document.getElementById("recList");
+  const vis = REC.filter(r => r.url || ES_ADMIN);
+  box.hidden = !vis.length;
+  document.getElementById("recEdit").hidden = !ES_ADMIN;
+  list.innerHTML = `<div class="recs">${vis.map(r => r.url
+    ? `<a href="${esc(r.url)}" target="_blank" rel="noopener"><span class="ri">${icoDrive}</span><span><b>${esc(r.titulo)}</b><small>${esc(r.descripcion)}</small></span></a>`
+    : `<div class="r"><span class="ri">${icoDrive}</span><span><b>${esc(r.titulo)}</b><small>Falta cargar el link</small></span></div>`).join("")}</div>`;
+}
+function recEditar() {
+  const list = document.getElementById("recList");
+  let filas = REC.map(r => ({ ...r }));
+  const dib = () => {
+    list.innerHTML = `<div class="recEd">${filas.map((r, i) => `<div class="fila" data-i="${i}"><input data-k="titulo" value="${esc(r.titulo)}" placeholder="Nombre"><input data-k="descripcion" value="${esc(r.descripcion)}" placeholder="Descripción"><input data-k="url" value="${esc(r.url)}" placeholder="Link (https://drive.google.com/…)"><button data-q="${i}" title="Quitar">✕</button></div>`).join("")}
+      <div class="bts"><button id="recAdd">+ Agregar</button><span style="flex:1"></span><button id="recCan">Cancelar</button><button class="pri" id="recOk">Guardar</button></div>
+      <small style="color:var(--muted)">Los vendedores solo ven los que tienen link. Para que puedan abrir una carpeta de Drive, tiene que estar compartida con su mail.</small></div>`;
+    list.querySelectorAll("input").forEach(inp => inp.oninput = () => { filas[+inp.closest(".fila").dataset.i][inp.dataset.k] = inp.value.trim(); });
+    list.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { filas.splice(+b.dataset.q, 1); dib(); });
+    document.getElementById("recAdd").onclick = () => { filas.push({ titulo: "", descripcion: "", url: "" }); dib(); };
+    document.getElementById("recCan").onclick = recPintar;
+    document.getElementById("recOk").onclick = async e => {
+      e.target.disabled = true;
+      try {
+        const sb = ATAuth.sb, ok = filas.filter(r => r.titulo);
+        if (ok.some(r => r.url && !/^https:\/\//.test(r.url))) throw new Error("Los links tienen que empezar con https://");
+        const borrar = REC.filter(r => !ok.some(x => x.id === r.id)).map(r => r.id);
+        if (borrar.length) { const { error } = await sb.from("recursos").delete().in("id", borrar); if (error) throw error; }
+        for (const [i, r] of ok.entries()) {
+          const row = { titulo: r.titulo, descripcion: r.descripcion || "", url: r.url || "", orden: i + 1, actualizado: new Date().toISOString() };
+          const { error } = r.id ? await sb.from("recursos").update(row).eq("id", r.id) : await sb.from("recursos").insert(row);
+          if (error) throw error;
+        }
+        await recCargar();
+      } catch (x) { alert("No se pudo guardar: " + (x.message || x)); e.target.disabled = false; }
+    };
+  };
+  dib();
+}
+document.getElementById("recEdit").onclick = recEditar;
+
 ATAuth.requerir(null, "Plataforma de gestión").then(u => {
   pintar(u);
+  ES_ADMIN = ["admin", "administracion"].includes(u.rol);
+  recCargar();
   const nom = (u.nombre || "").split(" ")[0];
   document.getElementById("saludo").innerHTML = (h < 13 ? "Buen día" : h < 20 ? "Buenas tardes" : "Buenas noches") + (nom ? ", " + esc(nom) : "") + ". ¿A dónde <em>vamos</em> hoy?";
   const b = document.getElementById("salir"); b.hidden = false; b.textContent = u.nombre + " · Salir";
