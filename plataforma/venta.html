@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="auth.js"></script>
+<script src="montos.js"></script>
 <style>
 :root{--bg:#f8f9fc;--surface:#fff;--ink:#1a1a2e;--muted:#64748b;--line:#e2e8f0;--accent:#e91e8c;--accent-dark:#c01070;--soft:#fce4f3;--ok:#0f9f6e}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -67,25 +68,25 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);border-c
       <label class="f">Teléfono<input name="tel" inputmode="tel"></label>
       <label class="f">Mail<input name="email" type="email"></label>
       <label class="f">Localidad *<input name="localidad" required></label>
-      <label class="f">Provincia<select name="provincia"><option>NEUQUEN</option><option>RIO NEGRO</option><option>LA PAMPA</option><option>CORDOBA</option><option>MENDOZA</option><option>OTRA</option></select></label>
+      <label class="f">Provincia<select name="provincia"><option>NEUQUEN</option><option>RIO NEGRO</option><option>LA PAMPA</option><option>CORDOBA</option><option>BUENOS AIRES</option><option>CABA</option><option>CATAMARCA</option><option>CHACO</option><option>CHUBUT</option><option>CORRIENTES</option><option>ENTRE RIOS</option><option>FORMOSA</option><option>JUJUY</option><option>LA RIOJA</option><option>MENDOZA</option><option>MISIONES</option><option>SALTA</option><option>SAN JUAN</option><option>SAN LUIS</option><option>SANTA CRUZ</option><option>SANTA FE</option><option>SANTIAGO DEL ESTERO</option><option>TIERRA DEL FUEGO</option><option>TUCUMAN</option></select></label>
       <label class="f">Co-titular / cónyuge (si hay)<input name="cotitular" placeholder="Nombre y DNI"></label>
     </div></div>
 
     <div class="card"><h3>Operación</h3><div class="grid">
       <label class="f full">Vehículo reservado *<input name="vehiculo" required placeholder="Ej: TITANO FREEDOM 4X4 0KM"></label>
       <label class="f">0KM o usado<select name="condicion"><option>0KM</option><option>USADO</option></select></label>
-      <label class="f">Precio de venta (sin gastos) *<input name="precio" inputmode="numeric" required></label>
-      <label class="f">Reserva abonada<input name="reserva" inputmode="numeric"></label>
-      <label class="f">Efectivo a entregar<input name="efectivo" inputmode="numeric"></label>
+      <label class="f">Precio de venta (sin gastos) *<input name="precio" inputmode="numeric" data-money="1" required></label>
+      <label class="f">Reserva abonada<input name="reserva" inputmode="numeric" data-money="1"></label>
+      <label class="f">Efectivo a entregar<input name="efectivo" inputmode="numeric" data-money="1"></label>
       <label class="f">Acreedor prendario (banco)<input name="banco" list="bancos" placeholder="Sin crédito: dejar vacío"></label>
       <label class="f">Tipo de crédito<select name="tipoCredito"><option value="">—</option><option>FIJO</option><option>UVA</option></select></label>
-      <label class="f">Monto del crédito<input name="credito" inputmode="numeric"></label>
+      <label class="f">Monto del crédito<input name="credito" inputmode="numeric" data-money="1"></label>
       <label class="f">Cuotas<input name="cuotas" inputmode="numeric" placeholder="Ej: 18"></label>
       <label class="f">Origen del dato<select name="origen"><option>REFERIDO</option><option>PAUTA</option><option>WAP COMERCIAL</option><option>DATO VENDEDOR</option><option>PAGINA WEB</option><option>FACEBOOK</option><option>INSTAGRAM</option><option>RADIO</option><option>STAND</option><option>OTRO</option></select></label>
       <label class="f">¿Entrega usado?<select name="entregaUsado" id="entregaUsado"><option value="NO">No</option><option value="SI">Sí</option></select></label>
       <label class="f usado" hidden>Usado que entrega<input name="usado" placeholder="Ej: NISSAN KICKS PLAY SENSE 2025"></label>
       <label class="f usado" hidden>Dominio del usado<input name="usadoDominio"></label>
-      <label class="f usado" hidden>Precio de toma del usado<input name="precioToma" inputmode="numeric"></label>
+      <label class="f usado" hidden>Precio de toma del usado<input name="precioToma" inputmode="numeric" data-money="1"></label>
       <label class="f full">Observaciones<textarea name="obs" rows="3"></textarea></label>
     </div></div>
     <datalist id="bancos"><option>GALICIA UVA</option><option>GALICIA FIJA</option><option>SUPERVIELLE UVA</option><option>SUPERVIELLE FIJA</option><option>SANTANDER UVA</option><option>SANTANDER FIJA</option><option>NACION</option><option>FCA</option><option>FABRICA</option><option>CREDICUOTAS</option><option>PRENDO</option></datalist>
@@ -100,6 +101,46 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);border-c
 <script>
 "use strict";
 const sb = ATAuth.sb;
+const GOOGLE_CLIENT = "880211635867-6emvkt52j9n2k2qfkedqmkfg6obqissm.apps.googleusercontent.com";
+const MAIL_TO = ["comercial@autotrato.com.ar"];
+const MAIL_CC = ["mfrontalini@autotrato.com.ar", "adjudicaciones@autotrato.com.ar", "administracion@autotrato.com.ar"];
+let gTok = null, gExp = 0, gisListo = null;
+function cargarGis() { if (!gisListo) gisListo = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); return gisListo; }
+cargarGis().catch(() => {});
+/* Pide permiso para mandar el mail desde la cuenta del vendedor. Se llama apenas se toca "Enviar". */
+function tokenGmail() {
+  if (gTok && Date.now() < gExp) return Promise.resolve(gTok);
+  return new Promise((res, rej) => {
+    if (!(window.google && google.accounts && google.accounts.oauth2)) return rej(new Error("No cargó Google"));
+    google.accounts.oauth2.initTokenClient({ client_id: GOOGLE_CLIENT, scope: "https://www.googleapis.com/auth/gmail.send", hint: USER && USER.email,
+      callback: r => { if (r.error) return rej(new Error(r.error)); gTok = r.access_token; gExp = Date.now() + (r.expires_in - 60) * 1000; res(gTok); },
+      error_callback: () => rej(new Error("No se dio permiso para mandar el mail")) }).requestAccessToken({ prompt: "" });
+  });
+}
+const b64 = buf => { let s = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+const b64txt = t => b64(new TextEncoder().encode(t));
+const encH = t => "=?UTF-8?B?" + b64txt(t) + "?=";
+function htmlMail(d, n) {
+  const fila = (k, v) => `<tr><td style="padding:6px 10px;background:#fce4f3;font-weight:600">${esc(k)}</td><td style="padding:6px 10px">${esc(v) || "—"}</td></tr>`;
+  const cred = d.credito ? money(d.credito) + (d.cuotas ? " en " + d.cuotas + " cuotas" : "") : "Sin crédito";
+  return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1a1a2e"><p>Buenas, adjunto detalle de la OP del asunto:</p><table style="border-collapse:collapse;border:1px solid #e2e8f0">
+    ${fila("Nombre cliente", d.nombre)}${fila("DNI", d.dni)}${fila("Teléfono", d.tel)}${fila("Mail", d.email)}${fila("Localidad", [d.localidad, d.provincia].filter(Boolean).join(", "))}${d.cotitular ? fila("Co-titular", d.cotitular) : ""}
+    ${fila("Vehículo reservado", d.vehiculo + " (" + d.condicion + ")")}${fila("Precio de venta (sin gastos)", money(d.precio))}${fila("Acreedor prendario (banco)", d.banco)}${fila("Tipo de crédito", d.tipoCredito)}${fila("Monto crédito y cuotas", cred)}
+    ${fila("Entrega usado", d.entregaUsado === "SI" ? [d.usado, d.usadoDominio].filter(Boolean).join(" · ") : "No")}${d.entregaUsado === "SI" ? fila("Precio toma usado", money(d.precioToma)) : ""}
+    ${fila("Reserva", money(d.reserva))}${fila("Efectivo a entregar", money(d.efectivo))}${fila("Origen del dato", d.origen)}</table>
+    ${d.obs ? `<p><b>OBSERVACIONES:</b><br>${esc(d.obs).replace(/\n/g, "<br>")}</p>` : ""}<p>${n} archivos adjuntos. La venta queda para revisar en la plataforma.</p><p>Saludos.</p></div>`;
+}
+async function mandarMail(asunto, d, adjuntos) {
+  const B = "at" + Math.random().toString(36).slice(2);
+  const partes = [`From: ${USER.nombre ? encH(USER.nombre) + " " : ""}<${USER.email}>`, `To: ${MAIL_TO.join(", ")}`, `Cc: ${MAIL_CC.join(", ")}`, `Subject: ${encH(asunto)}`, "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="${B}"`, "",
+    `--${B}`, "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", b64txt(htmlMail(d, adjuntos.length)).replace(/.{76}/g, "$&\r\n")];
+  for (const [nombre, f] of adjuntos) {
+    partes.push(`--${B}`, `Content-Type: ${f.type || "application/octet-stream"}; name="${encH(nombre)}"`, `Content-Disposition: attachment; filename="${encH(nombre)}"`, "Content-Transfer-Encoding: base64", "", b64(await f.arrayBuffer()).replace(/.{76}/g, "$&\r\n"));
+  }
+  partes.push(`--${B}--`, "");
+  const r = await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", { method: "POST", headers: { Authorization: "Bearer " + gTok, "Content-Type": "message/rfc822" }, body: partes.join("\r\n") });
+  if (!r.ok) throw new Error("Gmail " + r.status);
+}
 const SLOTS = [
   { k: "reserva", t: "Comprobante de reserva", d: "Uno o más pagos", req: true },
   { k: "calculador", t: "Calculador / cotización", d: "El PDF o Excel del calculador", req: true },
@@ -169,9 +210,12 @@ $("#fv").onsubmit = async e => {
   SLOTS.filter(s => s.req && !files[s.k].length).forEach(s => falta.push(s.t));
   if (d.entregaUsado === "SI" && !d.usado) falta.push("usado que entrega");
   if (falta.length) { toast("Falta: " + falta.join(", "), 5000); return; }
-  const b = $("#bEnviar"); b.disabled = true; b.textContent = "Subiendo…";
+  const b = $("#bEnviar"); b.disabled = true; b.textContent = "Pidiendo permiso…";
+  let conMail = true;
+  try { await tokenGmail(); } catch (err) { conMail = false; }
+  b.textContent = "Subiendo…";
   const id = crypto.randomUUID(); const lista = [];
-  const todos = SLOTS.flatMap(s => files[s.k].map(f => [s, f]));
+  const todos = SLOTS.flatMap(s => files[s.k].map(f => [s, f])); const adjuntos = []; let pesoAdj = 0;
   const pr = $("#prog"); pr.hidden = false; let n = 0;
   try {
     for (const [s, f0] of todos) {
@@ -180,14 +224,18 @@ $("#fv").onsubmit = async e => {
       const { error } = await sb.storage.from("ventas").upload(path, f, { contentType: f.type || "application/octet-stream" });
       if (error) throw new Error(`"${f0.name}": ${error.message}`);
       lista.push({ cat: s.k, catNombre: s.t, name: f.name, path, size: f.size, type: f.type });
+      if (pesoAdj + f.size < 30 * 1048576) { adjuntos.push([`${s.t} - ${f.name}`, f]); pesoAdj += f.size; }
       pr.firstElementChild.style.width = Math.round(n / todos.length * 100) + "%";
     }
     b.textContent = "Enviando…";
     const asunto = asuntoDe(d);
     const { error } = await sb.from("ventas").insert({ id, asunto, datos: d, archivos: lista, vendedor_nombre: USER.nombre });
     if (error) throw new Error(error.message);
-    sb.functions.invoke("aviso-venta", { body: { id } }).catch(() => {});
-    toast("¡Venta enviada! Comercial ya recibió el aviso.", 4500);
+    b.textContent = "Mandando mail…";
+    let enviado = false;
+    if (conMail) { try { await mandarMail(asunto, d, adjuntos); enviado = true; await sb.from("ventas").update({ mail_enviado: true }).eq("id", id); } catch (err) { console.warn(err); } }
+    if (!enviado) await sb.functions.invoke("aviso-venta", { body: { id } }).catch(() => {});
+    toast(enviado ? "¡Venta enviada! El mail salió desde tu cuenta con copia a comercial." : "¡Venta enviada! Comercial recibió el aviso.", 5000);
     $("#fv").reset(); SLOTS.forEach(s => files[s.k] = []); pintarSlots(); $("#asunto").textContent = "Asunto: —";
     tab("mias");
   } catch (err) { toast("No se pudo enviar: " + err.message, 6000); }
