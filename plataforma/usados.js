@@ -20,6 +20,7 @@
     ["manuales", "Manuales"],
     ["llaves", "Duplicado de llaves"]
   ];
+  const SOLO_TILDE = ["f08", "f12", "manuales", "llaves"];   // no llevan archivo
   const ESTADOS = ["Pendiente de ingreso", "Ingresado · juntando documentación", "Documentación completa", "Transferido / vendido"];
   const catDe = k => "Usado: " + ITEMS.find(i => i[0] === k)[1];
   const ALIAS = { titulo: ["Título del usado"], cedula: ["Cédula del usado"] };   // lo que ya mandó el vendedor
@@ -113,7 +114,7 @@
         <div><b>${esc(t)}</b>${fs.length ? `<div class="fl">${fs.map(f => `<a href="#" data-fv="${esc(f._id)}">${esc(f.name)}</a>`).join("")}</div>` : ""}</div>
         <input type="date" data-fecha value="${esc(it.fecha || "")}" title="Fecha">
         <input type="text" data-nota value="${esc(it.nota || "")}" placeholder="Nota (vence, n° de trámite…)">
-        <button class="btn sm" data-up>+ Archivo</button></div>`; }).join("")}</div></div>
+        ${SOLO_TILDE.includes(k) ? `<span class="note" style="font-size:.72rem">Solo tilde</span>` : `<button class="btn sm" data-up>+ Archivo</button>`}</div>`; }).join("")}</div></div>
       <div class="stickybar"><span class="note" id="uMsg">Los cambios se guardan solos.</span></div>`;
     let t = null;
     const guardarYa = async () => {
