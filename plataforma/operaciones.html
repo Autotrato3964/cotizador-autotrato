@@ -68,7 +68,7 @@ button.lnk{font:inherit;background:none;border:0;color:var(--accent);cursor:poin
 .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .card h3{margin:0;font-size:.95rem;padding:10px 14px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .card h3 .sub{font-weight:400;color:var(--muted);font-size:.82rem}
-.scroll{overflow-x:auto}
+.scroll{overflow:auto;max-height:calc(100vh - 310px);min-height:240px}.scroll .t thead th{position:sticky;top:0;z-index:2;box-shadow:0 1px 0 var(--line,#e2e8f0)}.scroll::-webkit-scrollbar{height:12px;width:12px}.scroll::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:8px;border:2px solid #fff}.scroll::-webkit-scrollbar-thumb:hover{background:#e91e8c}.scroll::-webkit-scrollbar-track{background:#f1f5f9}.scroll{scrollbar-color:#cbd5e1 #f1f5f9}
 table.t{border-collapse:collapse;width:100%;font-size:.88rem}
 table.t th{font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:left;padding:8px 10px;font-weight:600;white-space:nowrap;background:var(--surface)}
 table.t td{padding:7px 10px;border-top:1px solid var(--line);white-space:nowrap;vertical-align:middle}
