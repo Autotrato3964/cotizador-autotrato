@@ -185,6 +185,15 @@ a.btn{text-decoration:none;display:inline-block}
 .page .fir{display:flex;justify-content:space-between;gap:40px;margin-top:70px}
 .page .fir div{flex:1;border-top:1px solid #222;padding-top:6px;text-align:center;font-size:11.5px}
 .page .dlogo{height:46px}
+.page .recibo{border:1.5px solid #222;padding:0 0 18px;margin-top:10px}
+.page .recibo .rh{width:100%;display:block}
+.page .recibo .rn{text-align:right;font-size:11px;color:#666;padding:0 16px}
+.page .recibo .rf{text-align:right;padding:4px 16px 14px;font-size:12.5px}
+.page .recibo .rt2{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 16px;width:calc(100% - 32px)}
+.page .recibo .rt2 td{padding:3px 6px;vertical-align:top}
+.page .recibo .pal{background:#eee;display:inline-block;padding:2px 8px;margin-top:3px}
+.page .recibo .rfirma{margin:16px 0 0 150px;font-size:12px}
+.page .recibo .rfirma img{height:70px;display:block}
 .page .dhead{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #e91e8c;padding-bottom:10px;margin-bottom:14px}
 .page .dhead .r{text-align:right;font-size:11px;color:#444;line-height:1.4}
 .page .band{background:#e91e8c;color:#fff;font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:5px 10px;margin:12px 0 0}
@@ -325,6 +334,8 @@ const DOC_T = {
   ac: { n: "Acuerdo de conformidad", d: "Se firma en la entrega" },
   check_venta: { n: "Check de entrega", d: "Anexo B · auto que se vende" },
   check_toma: { n: "Check de toma", d: "Anexo B · usado que ingresa" },
+  caratula_venta: { n: "Carátula de venta", d: "Tapa de carpeta · unidad entregada" },
+  caratula_toma: { n: "Carátula de toma", d: "Tapa de carpeta · usado que ingresa" },
   remito: { n: "Remito", d: "Camión" }
 };
 
@@ -440,6 +451,7 @@ function subscribe() {
     refreshNames(S.docs.map(d => d.por));
     render(true);
   }, () => {});
+  db.doc("meta/firma").onSnapshot(snap => { S.firma = snap.exists ? (snap.data() || {}).img || "" : ""; }, () => {});
   db.doc("meta/config").onSnapshot(snap => {
     if (snap.exists) S.cfg = Object.assign(clone(DEF_CFG), snap.data());
     render(true);
@@ -771,7 +783,7 @@ function renderOpSide() {
   const btn = (t, dis) => `<button class="btn" data-doc="${t}" ${dis ? "disabled" : ""}><span>${DOC_T[t].n}</span><small>${DOC_T[t].d}</small></button>`;
   const docs = saved ? docsDeOp(S.curId) : [];
   el.innerHTML = `<div class="card" style="border-top:3px solid var(--a-admin)"><h3>Documentos <span class="sub">${saved ? "Se generan con los datos guardados" : "Guardá la operación primero"}</span></h3>
-    <div class="docbtns">${btn("recibo", !saved)}${btn("oc", !saved)}${btn("ac", !saved)}${btn("check_venta", !saved)}${btn("check_toma", !saved || !o.tieneUsado)}</div>
+    <div class="docbtns">${btn("recibo", !saved)}${btn("oc", !saved)}${btn("ac", !saved)}${btn("check_venta", !saved)}${btn("check_toma", !saved || !o.tieneUsado)}${btn("caratula_venta", !saved)}${btn("caratula_toma", !saved || !o.tieneUsado)}</div>
     ${saved && S.dirty ? `<div class="note" style="padding:0 14px 12px">Tenés cambios sin guardar: los documentos toman lo último guardado.</div>` : ""}</div>
     <div class="card"><h3>Historial de esta operación <span class="sub">${docs.length} documento${docs.length === 1 ? "" : "s"}</span></h3>
     ${docs.length ? `<ul class="hist">${docs.map(histItem).join("")}</ul>` : `<div class="note" style="padding:14px">Todavía no se generó ningún documento.</div>`}</div>`;
@@ -1199,11 +1211,9 @@ function pedirDoc(tipo) {
       ${tipo === "oc" ? `<label class="f">Ciudad<input id="gCiudad" value="${esc(S.cfg.ciudadDocs)}"></label>` : ""}</div>
       <div class="note">Se arma con las cláusulas que corresponden a esta operación: ${[t.reserva ? "reserva" : "", t.credito ? "crédito" : "", t.usado ? "usado en parte de pago" : "", t.entrega ? "efectivo" : "", t.quebranto || t.sellado ? "quebranto y sellado" : "", t.saldo > 0 ? "saldo pendiente" : ""].filter(Boolean).join(" + ") || "pago total"}.</div>`;
   } else {
-    const u = tipo === "check_toma" ? o.usado : o.unidad;
-    body = `<div class="grid2"><label class="f">Fecha<input type="date" id="gFecha" value="${todayISO()}"></label>
-      <label class="f">Lugar<input id="gLugar" value="${esc(o.cliente.localidad || "")}"></label>
-      <label class="f">Kilometraje<input id="gKm" value="${esc(u?.km || "")}"></label>
-      <label class="f">${tipo === "check_toma" ? "Persona que recibe (Autotrato)" : "Responsable que entrega (Autotrato)"}<input id="gResp" value="${esc(S.cfg.responsable)}"></label></div>`;
+    body = tipo.startsWith("caratula") ? `<div class="note">La lista de documentación sale vacía para completar a mano.</div><input type="hidden" id="gFecha" value="${todayISO()}">` : `<div class="grid2"><input type="hidden" id="gFecha" value="${todayISO()}">
+      <label class="f">Lugar de entrega<input id="gLugar" value="${esc(o.cliente.localidad || "")}"></label></div>
+      <div class="note">La fecha y el kilometraje quedan en blanco para completar a mano el día de la entrega. ${tipo === "check_toma" ? "Entrega: el cliente · Recibe" : "Entrega"}: ${esc(S.cfg.responsable)}.</div></div>`;
   }
   modal(`<div class="dlg"><div class="dh"><b>${esc(DOC_T[tipo].n)} · OP ${esc(o.num)} · ${esc(clean(o.cliente.nombre))}</b><button class="x" data-close>×</button></div>
     <div class="db">${warn}${body}</div>
@@ -1226,7 +1236,7 @@ function pedirDoc(tipo) {
       if (!monto) { toast("Poné el monto del recibo"); return; }
       extra = { monto, medio: $("#rMedio").value, concepto: $("#rConc").value, texto: $("#rTxt").value.trim(), ciudad: $("#rCiudad").value.trim() };
     } else if (tipo === "oc") extra = { ciudad: $("#gCiudad").value.trim() };
-    else if (tipo.startsWith("check")) extra = { lugar: $("#gLugar").value.trim(), km: $("#gKm").value.trim(), resp: $("#gResp").value.trim() };
+    else if (tipo.startsWith("check")) extra = { lugar: $("#gLugar").value.trim(), resp: S.cfg.responsable };
     b.disabled = true; b.textContent = "Generando…";
     const rec = { tipo, opId: S.curId, opNum: o.num, cliente: clean(o.cliente.nombre), fecha, creado: new Date().toISOString(), por: S.uid || null, snap: clean0(o), extra };
     let err = null;
@@ -1265,17 +1275,23 @@ function bloques(d) {
   const persona = `Sr./Sra. ${B(c.nombre)}, DNI N° ${B(c.dni)}, con domicilio en ${B(c.direccion)} de la localidad de ${B(c.localidad)}, provincia de ${B(c.provincia)}` +
     (ct ? `, y el/la co-titular Sr./Sra. ${B(ct.nombre)}, DNI N° ${B(ct.dni)}${clean(ct.direccion) ? `, con domicilio en ${B(ct.direccion)}` : ""}` : "");
   if (d.tipo === "recibo") {
-    const medio = { EFECTIVO: "en efectivo", TRANSFERENCIA: "mediante transferencia bancaria", "CUPON DE TARJETA": "mediante cupón de tarjeta" }[x.medio] || "";
-    return { kind: "memb", blocks: [
-      `<div class="ttl">RECIBO DE ${x.medio === "EFECTIVO" ? "ENTREGA DE DINERO EN EFECTIVO" : "PAGO"}</div>`,
-      `<p class="rt"><b>Recibo N° ${String(d.numero || "").padStart(4, "0")}</b> · OP ${esc(o.num)}</p>`,
-      `<p>En la ciudad de ${esc(x.ciudad || "Córdoba")}, ${fLetras(d.fecha)}.</p>`,
-      `<p>${AT.razon} CUIT N° ${AT.cuit}, con domicilio en Av. Emilio Lamarca 3964, declara haber recibido del ${persona}, la suma de ${M(x.monto)} ${medio}.</p>`,
-      `<p>El importe recibido corresponde a: ${esc(x.texto || "")}.</p>`,
-      `<p>Declaro que el monto mencionado ha sido recibido a mi entera satisfacción, no teniendo nada más que reclamar por este concepto.</p>`,
-      `<p>En prueba de conformidad, se firma el presente recibo en dos ejemplares de un mismo tenor y a un solo efecto.</p>`,
-      `<div class="sg" style="margin-top:48px"><p>Firma del receptor: _______________________________</p><p>Aclaración: ______________________________________</p></div>`,
-      `<div class="sg" style="margin-top:34px"><p>Firma del entregante: ______________________________</p><p>Aclaración: ______________________________________</p></div>`
+    const u = o.unidad || {}, n = num(x.monto);
+    const conc = { reserva: "RESERVA por unidad:", parcial: "PAGO PARCIAL por unidad:", total: "CANCELACIÓN por unidad:" }[x.concepto] || (x.texto || "");
+    const pal = (mon === "USD" ? "Dólares " : "Pesos ") + numLetras(n) + " con " + String(Math.round((n - Math.floor(n)) * 100)).padStart(2, "0") + "/100";
+    return { kind: "plain", blocks: [
+      `<div class="recibo"><img class="rh" src="recibo-header.png" alt="">
+        <div class="rn">Recibo N° ${String(d.numero || "").padStart(4, "0")} · OP ${esc(o.num)}</div>
+        <div class="rf">${esc(fLarga(d.fecha))}</div>
+        <table class="rt2">
+          <tr><td>Recibí del Sr/Sra</td><td><b>${esc(clean(c.nombre))}</b></td><td>DNI</td><td><b>${esc(clean(c.dni))}</b></td></tr>
+          <tr><td colspan="4" style="height:8px"></td></tr>
+          <tr><td>La suma de:</td><td colspan="3"><b>${esc(fmtMoney(n, mon))}</b><div class="pal">${esc(pal.charAt(0).toUpperCase() + pal.slice(1))}</div></td></tr>
+          <tr><td colspan="4" style="height:8px"></td></tr>
+          <tr><td>En concepto de:</td><td colspan="3">${esc(conc)}</td></tr>
+          <tr><td></td><td><b>${esc(nombreAuto(u))}</b></td><td>AÑO:</td><td><b>${esc(clean(u.anio))}</b></td></tr>
+          <tr><td></td><td></td><td>DOMINIO:</td><td><b>${esc(clean(u.dominio))}</b></td></tr>
+        </table>
+        <div class="rfirma">${S.firma ? `<img src="${S.firma}" alt="">` : `<div style="height:60px"></div>`}<b>AUTOTRATO SAS</b></div></div>`
     ] };
   }
   if (d.tipo === "oc") {
@@ -1354,6 +1370,19 @@ function bloques(d) {
     );
     return { kind: "memb", blocks: bl };
   }
+  if (d.tipo === "caratula_venta" || d.tipo === "caratula_toma") {
+    const toma = d.tipo === "caratula_toma", u = toma ? (o.usado || {}) : (o.unidad || {});
+    const items = ["CAT (constancia de asignac título)","TÍTULO","CONSTANCIA DE DOCUMENTACIÓN DOMINIAL A","CONSTANCIA DE INSCRIPCIÓN AUTOM","TARJETA VERDE","SEGURO PROVISORIO - DEFINITIVO","AUTORIZACIÓN RETIRO","ORDEN DE SALIDA (CHECK UNIDAD)","FACTURA","GARANTÍA PROVEEDOR - AUTOTRATO","ACUERDO CONFORMIDAD + ANEXO CHECK","ALTA REGISTRAL TRIBUTARIA","CAMBIO RADICACIÓN (corresp 04)","RECIBO DE GESTORÍA (rendición y fact honor)","RECIBO DE REGISTRO AUTOMOTOR","SELLO PAGO RENTAS","CUERPO CRÉDITO","03 PRENDA INSCRIPTA"];
+    return { kind: "plain", blocks: [
+      `<div class="dhead"><img class="dlogo" src="${LOGO}" alt=""><div class="r"><span style="font-size:13px;color:#111">DOMINIO: <b>${esc(clean(u.dominio))}</b></span><br>OP ${esc(o.num)}</div></div>`,
+      `<p style="font-size:15px;margin:10px 0 14px"><b>CLIENTE:</b> <b>${esc(clean(c.nombre))}</b>${ct ? " · " + esc(clean(ct.nombre)) : ""}</p>`,
+      `<div class="band">DATOS DE LA UNIDAD ${toma ? "ENTREGADA" : "ADQUIRIDA"}</div>`,
+      `<table class="g"><tr><td style="width:18%">MARCA:</td><td style="width:32%"><b>${esc(clean(u.marca))}</b></td><td style="width:18%">AÑO:</td><td><b>${esc(clean(u.anio))}</b></td></tr>
+        <tr><td>MODELO:</td><td><b>${esc(clean(u.modelo))}</b></td><td>KM:</td><td><b>${esc(clean(u.km))}</b></td></tr></table>`,
+      `<div class="band" style="margin-top:16px">DOCUMENTACIÓN</div>`,
+      `<table class="g ckt">${items.map(i => `<tr><td style="width:62%">${esc(i)}</td><td></td></tr>`).join("")}<tr><td>2° LLAVE</td><td>MANUAL &nbsp; · &nbsp; SERVICES</td></tr><tr><td colspan="2" style="height:70px;vertical-align:top">OBSERVACIONES</td></tr></table>`
+    ] };
+  }
   if (d.tipo === "check_venta" || d.tipo === "check_toma") {
     const toma = d.tipo === "check_toma";
     const u = toma ? (o.usado || {}) : (o.unidad || {});
@@ -1363,14 +1392,15 @@ function bloques(d) {
       ? [["ACCESORIOS", ["Gato","Llave de rueda","Llanta de auxilio","Balizas","Matafuego"]], ["GESTORÍA", ["Título","Cédula conductor","Verificación","Manual","Copia de llave","RTO","Prenda","Libre deuda"]]]
       : [["ACCESORIOS", ["Gato","Llave de rueda","Llanta de auxilio","Balizas","Matafuego"]], ["OTROS", ["RTO","Cédula conductor","Título","Seguro","Manual","Copia de llave"]]];
     const tbl = (h, items) => `<table class="g ckt"><tr><th>${h}</th><th class="c">ok</th><th class="c">no</th></tr>${items.map(i => `<tr><td>${esc(i)}</td><td class="c"></td><td class="c"></td></tr>`).join("")}</table>`;
-    const entrega = toma ? clean(c.nombre) : (x.resp || "");
-    const recibe = toma ? (x.resp || "") : clean(c.nombre);
+    const resp = x.resp || S.cfg.responsable || "";
+    const entrega = toma ? clean(c.nombre) : resp;
+    const recibe = toma ? resp : clean(c.nombre);
     return { kind: "plain", blocks: [
       `<div class="dhead"><img class="dlogo" src="${LOGO}" alt=""><div class="r"><b style="font-size:13px;color:#111">ANEXO B · ACUERDO DE CONFORMIDAD</b><br>REGISTRO DE ENTREGA Y RECEPCIÓN DE VEHÍCULO<br>${toma ? "Toma de usado" : "Entrega de unidad"} · OP ${esc(o.num)}</div></div>`,
       `<table class="g"><tr><th colspan="4">Nombre cliente</th></tr><tr><td colspan="4"><b>${esc(clean(c.nombre))}${ct ? " · Co-titular: " + esc(clean(ct.nombre)) : ""}</b></td></tr>
         <tr><th colspan="2">Características generales</th><th>Kilometraje de entrega</th><th>Lugar y fecha de entrega</th></tr>
-        <tr><td style="width:70px">Marca</td><td><b>${esc(clean(u.marca))}</b></td><td rowspan="2"><b>${esc(x.km || "")}</b></td><td><b>${esc(x.lugar || "")}</b></td></tr>
-        <tr><td>Color</td><td><b>${esc(clean(u.color))}</b></td><td><b>${esc(fCorta(d.fecha))}</b></td></tr>
+        <tr><td style="width:70px">Marca</td><td><b>${esc(clean(u.marca))}</b></td><td rowspan="2"></td><td><b>${esc(x.lugar || "")}</b></td></tr>
+        <tr><td>Color</td><td><b>${esc(clean(u.color))}</b></td><td>Fecha: ____ / ____ / ________</td></tr>
         <tr><td>Modelo</td><td><b>${esc(nombreAuto(u))}</b></td><td colspan="2">Responsable que entrega: <b>${esc(entrega)}</b></td></tr>
         <tr><td>Patente</td><td><b>${esc(clean(u.dominio))}</b></td><td colspan="2">Persona que recibe: <b>${esc(recibe)}</b></td></tr></table>`,
       `<div class="band">Inventario y control de condiciones generales del vehículo</div>`,
@@ -1421,7 +1451,7 @@ function armarHojas(d, host) {
   return pages;
 }
 function nombreArchivo(d) {
-  const nm = { recibo: "Recibo", oc: "Oferta de compra", ac: "Acuerdo de conformidad", check_venta: "Check entrega", check_toma: "Check toma", remito: "Remito" }[d.tipo] || d.tipo;
+  const nm = { recibo: "Recibo", oc: "Oferta de compra", ac: "Acuerdo de conformidad", check_venta: "Check entrega", check_toma: "Check toma", caratula_venta: "Caratula venta", caratula_toma: "Caratula toma", remito: "Remito" }[d.tipo] || d.tipo;
   const n = d.numero ? " " + String(d.numero).padStart(4, "0") : "";
   const who = d.tipo === "remito" ? ` camion ${d.extra?.camion || ""}` : ` OP ${d.opNum} - ${d.cliente || ""}`;
   return (nm + n + who).replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").trim() + ".pdf";

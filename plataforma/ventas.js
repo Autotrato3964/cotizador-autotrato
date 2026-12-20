@@ -338,6 +338,21 @@
       <label class="f full">Link de la carpeta de comprobantes de Administración<input id="cfgDriveAdm" value="${esc(S.cfg.driveAdmin || "https://drive.google.com/drive/folders/1MHLciMQdmtFk57p_CQ_uozuSQMu0b720")}"><span class="hint">Adentro se crea sola la carpeta de cada mes (ej: 12 - DICIEMBRE 2026) con los comprobantes cargados en Administración.</span></label>
       <div class="row"><button class="btn sm" id="cfgDriveCon" type="button">${ATDrive.conectado() ? "Drive conectado ✓" : "Conectar mi Google Drive"}</button></div>`);
     bar.before(box.firstElementChild);
+    const fb = document.createElement("div");
+    fb.innerHTML = sec("doc", "Firma de recibos", "Imagen", `
+      <div class="row" style="align-items:center;gap:14px"><span id="cfgFirmaPrev">${S.firma ? `<img src="${S.firma}" style="height:50px;background:#fff;border:1px solid #ddd;border-radius:6px;padding:4px">` : "<i>Sin firma cargada</i>"}</span>
+      <button class="btn sm" id="cfgFirma" type="button">${S.firma ? "Cambiar firma" : "Subir firma"}</button></div>
+      <span class="hint">Se guarda en la base de la plataforma (no en el repositorio público) y sale impresa en los recibos sobre "AUTOTRATO SAS".</span>`);
+    bar.before(fb.firstElementChild);
+    document.getElementById("cfgFirma").onclick = () => {
+      const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
+      inp.onchange = () => { const f = inp.files[0]; if (!f) return; const img = new Image(); const url = URL.createObjectURL(f);
+        img.onload = async () => { const k = Math.min(1, 420 / img.width, 160 / img.height); const c = document.createElement("canvas");
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          const d = c.toDataURL("image/png"); try { await S.db.doc("meta/firma").set({ img: d }); S.firma = d; toast("Firma guardada"); window.renderCfg(); } catch (e) { toast("No se pudo guardar la firma"); } };
+        img.src = url; };
+      inp.click();
+    };
     document.getElementById("cfgDriveCon").onclick = async e => { try { await ATDrive.conectar(); e.target.textContent = "Drive conectado ✓"; } catch (err) { toast(err.message); } };
     const save = document.getElementById("bCfg"); const orig = save.onclick;
     save.onclick = async () => {
