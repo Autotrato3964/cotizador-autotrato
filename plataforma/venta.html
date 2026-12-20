@@ -62,6 +62,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);border-c
   <nav class="tabs"><button data-t="nueva" aria-selected="true">Nueva venta</button><button data-t="mias" aria-selected="false">Mis ventas</button></nav>
 
   <form id="fv" autocomplete="off">
+    <input type="hidden" name="calcJson" id="calcJson">
+    <div class="card" id="calcBox" hidden style="border-left:4px solid #e91e8c"><div style="padding:12px 14px;font-size:13px" id="calcTxt"></div></div>
     <div class="card"><h3>Cliente</h3><div class="grid">
       <label class="f full">Nombre y apellido *<input name="nombre" required></label>
       <label class="f">DNI *<input name="dni" inputmode="numeric" required></label>
@@ -185,6 +187,8 @@ function datos() {
   ["nombre", "vehiculo", "localidad", "usado", "usadoDominio", "banco"].forEach(k => d[k] = (d[k] || "").toUpperCase());
   ["precio", "reserva", "efectivo", "credito", "precioToma"].forEach(k => d[k] = num(d[k]));
   d.dni = (d.dni || "").replace(/\D/g, "");
+  if (d.calcJson) { try { d.calc = JSON.parse(d.calcJson); d.efectivoInclReserva = true; } catch (e) {} }
+  delete d.calcJson;
   return d;
 }
 const asuntoDe = d => [d.dni, d.nombre, d.vehiculo].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
@@ -260,6 +264,25 @@ function tab(t) {
 }
 document.querySelector(".tabs").onclick = e => { const b = e.target.closest("button"); if (b) tab(b.dataset.t); };
 
+/* números traídos del calculador */
+function traerCalc() {
+  if (!/[?&]calc=1/.test(location.search)) return;
+  let c; try { c = JSON.parse(localStorage.getItem("at_calc") || "null"); } catch (e) {}
+  if (!c) return;
+  const f = $("#fv"), set = (n, v) => { const e = f.elements[n]; if (e && v != null && v !== "" && !e.value) { e.value = v; } };
+  const fm = n => n ? new Intl.NumberFormat("es-AR").format(n) : "";
+  const cl = c.cliente || {}, u = c.unidad || {}, v = c.valores || {}, us = c.usado;
+  set("nombre", cl.nombre); set("dni", cl.dni); set("tel", cl.tel); set("email", cl.email); set("localidad", cl.localidad);
+  set("vehiculo", [u.marca, u.modelo, u.anio].filter(Boolean).join(" ").toUpperCase());
+  if (f.elements.condicion) f.elements.condicion.value = String(u.km) === "0" || !u.km ? "0KM" : "USADO";
+  set("precio", fm(v.precio)); set("efectivo", fm(v.efectivoTotal)); set("credito", fm(v.credito)); set("banco", (v.banco || "").toUpperCase()); set("cuotas", v.cuotas);
+  if (us) { f.elements.entregaUsado.value = "SI"; set("usado", [us.marca, us.modelo, us.anio].filter(Boolean).join(" ").toUpperCase()); set("usadoDominio", us.dominio); set("precioToma", fm(us.valor)); }
+  $("#calcJson").value = JSON.stringify(c);
+  $("#calcBox").hidden = false;
+  $("#calcTxt").innerHTML = `<b>Números traídos del calculador</b> (${new Date(c.ts).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })}). Valor final con quebranto y sellado: <b>$ ${fm(c.totales?.montoFinal)}</b>.<br><small>"Efectivo a entregar" es el total en dinero <b>incluida la reserva</b>, como en el calculador. Completá la reserva abonada y revisá todo antes de enviar.</small>`;
+  f.dispatchEvent(new Event("input"));
+}
+traerCalc();
 ATAuth.requerir("ventas", "Cargar venta").then(u => { USER = u; $("#who").textContent = u.nombre + " · Salir"; pintarSlots(); });
 </script>
 </body>

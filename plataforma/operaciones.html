@@ -413,9 +413,9 @@ function modalidad(o) {
 }
 const tasaDe = b => /UVA/i.test(b || "") ? "UVA" : "Fija";
 function entidadTxt(o) {
-  const b = String(o.valores.banco || "").replace(/\s*(UVA|FIJA)\s*$/i, "").trim().toUpperCase();
+  const b = String(o.valores.banco || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s*(UVA|FIJA|FIJO)\s*$/i, "").trim().toUpperCase();
   if (b === "FCA" || (b === "FABRICA" && /FIAT/i.test(o.unidad.marca + " " + o.unidad.modelo))) return "FCA Fiat Crédito";
-  const m = { SUPERVIELLE: "Supervielle", GALICIA: "Galicia", NACION: "Nación", SANTANDER: "Santander", ICBC: "ICBC", PRENDO: "Prendo", CREDICUOTAS: "Credicuotas", FINSZO: "Finszo", FABRICA: "de fábrica" };
+  const m = { SUPERVIELLE: "Supervielle", GALICIA: "Galicia", NACION: "Nación", SANTANDER: "Santander", ICBC: "ICBC", PRENDO: "Prendo", CREDICUOTAS: "Credicuotas", FINSZO: "Finszo", FINZO: "Finszo", FABRICA: "de fábrica", BPN: "BPN", "BANCO FRANCES": "BBVA Francés" };
   return m[b] || clean(o.valores.banco);
 }
 function nombreAuto(u) {

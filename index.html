@@ -537,6 +537,10 @@ document.addEventListener('DOMContentLoaded',lgVerificar);
 
     <!-- TABLA NÚMEROS ESTILO EXCEL -->
     <div id="res-numeros"></div>
+    <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button type="button" onclick="enviarAPlataforma()" style="background:#111;color:#fff;border:none;padding:9px 14px;border-radius:8px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">➜ Cargar venta con estos números</button>
+      <span style="font-size:11px;color:#64748b;align-self:center">También quedan guardados para "Traer números del calculador" desde la operación.</span>
+    </div>
     <div id="res-financiacion" style="margin-top:10px;"></div>
   </div>
 </div>
@@ -817,6 +821,25 @@ function calcCotiz(){
 
   lastData={montoAIntegrar:saldoCancelar,reserva,banco,ncuotas,montoC,saldoCancelar,efectivo,quebrFinal,sellado,precioFinal};
   actualizarResumen(lastData);
+  try{guardarCalcPlataforma({pu,totalGastos,precioFinal,reserva,usado,efectivo,montoCred,banco,ncuotas,montoC,quebrFinal,sellado,saldoCancelar,montoFinal:precioFinal+sellado+quebrFinal});}catch(e){console.warn(e);}
+}
+/* ---- números para la plataforma (mismo sitio: se comparten por localStorage del navegador) ---- */
+function guardarCalcPlataforma(n){
+  const g=id=>((document.getElementById(id)||{}).value||'').trim();
+  const sel=id=>{const e=document.getElementById(id);return e&&e.selectedIndex>=0&&e.value?e.options[e.selectedIndex].text.trim():'';};
+  const c={ts:new Date().toISOString(),
+    cliente:{nombre:g('tit-nombre'),dni:g('tit-dni').replace(/\D/g,''),direccion:g('tit-dom'),localidad:g('tit-loc'),tel:g('tit-tel'),email:g('tit-email'),fnac:g('tit-fnac')},
+    unidad:{marca:sel('sol-marca')||g('sol-marca'),modelo:g('sol-modelo')||sel('sol-modelo'),anio:g('sol-ano'),km:g('sol-km'),color:g('sol-color')},
+    usado:n.usado>0?{marca:sel('us-marca')||g('us-marca'),modelo:[g('us-modelo')||sel('us-modelo'),g('us-version')].filter(Boolean).join(' '),anio:g('us-ano'),km:g('us-km'),color:g('us-color'),dominio:g('us-dominio').toUpperCase(),valor:Math.round(n.usado)}:null,
+    valores:{precio:Math.round(n.pu),gastos:Math.round(n.totalGastos),efectivoTotal:Math.round(n.efectivo),credito:Math.round(n.montoCred),banco:n.banco||'',cuotas:n.ncuotas||'',cuota:n.montoC||null,quebranto:Math.round(n.quebrFinal)||null,sellado:Math.round(n.sellado*100)/100||null},
+    totales:{precioFinal:Math.round(n.precioFinal),montoFinal:Math.round(n.montoFinal),saldoCancelar:Math.round(n.saldoCancelar)}};
+  localStorage.setItem('at_calc',JSON.stringify(c));
+  return c;
+}
+function enviarAPlataforma(){
+  if(!lastData){alert('Completá el cálculo primero');return;}
+  calcCotiz();
+  window.location.href='plataforma/venta.html?calc=1';
 }
 
 function actualizarResumen(d){

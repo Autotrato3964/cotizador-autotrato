@@ -115,9 +115,33 @@
     if (d.cotitular) { o.tieneCotitular = true; o.cotitular.nombre = d.cotitular; }
     if (d.entregaUsado === "SI") { o.tieneUsado = true; Object.assign(o.usado, { modelo: d.usado || "", dominio: d.usadoDominio || "", valor: d.precioToma }); o.tipoOp = "LLAVE X LLAVE"; }
     Object.assign(o.valores, { precio: d.precio, reserva: d.reserva, efectivo: d.efectivo, tieneCredito: !!d.credito, credito: d.credito, banco: [d.banco, d.tipoCredito].filter(Boolean).join(" "), cuotas: d.cuotas || "" });
+    if (d.calc) aplicarCalc(o, d.calc, { efectivoTotal: d.efectivoInclReserva ? num(d.efectivo) : null });
     o.obs = d.obs || ""; o.ventaId = v.id;
     return o;
   }
+  // vuelca los números del calculador en la operación (solo completa lo que falta en cliente/unidad/usado)
+  function aplicarCalc(o, c, opt = {}) {
+    const fill = (dst, src, ks) => ks.forEach(k => { if (src && src[k] != null && src[k] !== "" && !String(dst[k] || "").trim()) dst[k] = String(src[k]).toUpperCase(); });
+    fill(o.cliente, c.cliente, ["nombre", "dni", "direccion", "localidad", "tel", "email"]);
+    if (c.cliente && c.cliente.fnac && !o.cliente.fnac) o.cliente.fnac = c.cliente.fnac;
+    fill(o.unidad, c.unidad, ["marca", "anio", "km", "color"]);
+    if (!o.unidad.modelo && c.unidad) o.unidad.modelo = String(c.unidad.modelo || "").toUpperCase();
+    if (c.usado) { o.tieneUsado = true; fill(o.usado, c.usado, ["marca", "modelo", "anio", "km", "color", "dominio"]); if (num(c.usado.valor)) o.usado.valor = num(c.usado.valor); }
+    const v = o.valores, cv = c.valores || {};
+    if (num(cv.precio)) v.precio = num(cv.precio);
+    v.gastos = num(cv.gastos) || v.gastos;
+    v.quebranto = num(cv.quebranto) || null;
+    v.selladoManual = cv.sellado != null ? num(cv.sellado) : null;
+    if (num(cv.credito)) { v.tieneCredito = true; v.credito = num(cv.credito); if (cv.banco) v.banco = String(cv.banco).toUpperCase(); }
+    if (cv.cuotas) v.cuotas = String(cv.cuotas);
+    if (num(cv.cuota)) v.cuota = num(cv.cuota);
+    const efTot = opt.efectivoTotal != null ? opt.efectivoTotal : num(cv.efectivoTotal);
+    v.efectivo = Math.max(0, efTot - num(v.reserva)) || null;
+    v.saldoManual = null;
+    o.calc = { ts: c.ts, montoFinal: c.totales?.montoFinal || null, saldoCancelar: c.totales?.saldoCancelar || null };
+    return o;
+  }
+  window.ATaplicarCalc = aplicarCalc;
   async function aprobar(v, btn) {
     const base = ATDrive.idDeLink(S.cfg.driveBase);
     btn.disabled = true; btn.textContent = "Creando…";

@@ -7,7 +7,7 @@
     const v = o.valores || {};
     if (!v.tieneCredito || !num(v.credito)) return { k: "contado" };
     const b = sinAc((v.banco || "") + " " + (v.bancoTexto || ""));
-    if (b.includes("FINSZO")) return { k: "", elegir: ["galicia", "icbc"], nota: "Crédito por FINSZO: elegí si es Galicia o ICBC." };
+    if (b.includes("FINSZO") || b.includes("FINZO")) return { k: "", elegir: ["galicia", "icbc"], nota: "Crédito por FINSZO: elegí si es Galicia o ICBC." };
     for (const k of ["galicia", "icbc", "nacion", "santander", "supervielle", "prendo", "credicuotas"]) if (b.includes(k.toUpperCase())) return { k };
     const fiat = /FIAT/.test(sinAc((o.unidad.marca || "") + " " + (o.unidad.modelo || "")));
     if (b.includes("FCA") || (b.includes("FABRICA") && fiat)) return { k: "fca" };
@@ -131,6 +131,31 @@
     }
   }
 
+  /* ---------- traer números del calculador (mismo navegador) ---------- */
+  function modalCalc() {
+    let c = null; try { c = JSON.parse(localStorage.getItem("at_calc") || "null"); } catch (e) {}
+    const o = opById(S.curId);
+    if (!c) { toast("No hay un cálculo guardado en este navegador. Abrí el calculador, completá la cotización y volvé.", 6000); return; }
+    const prop = window.ATaplicarCalc(clone(o), c);
+    const t0 = totales(o), t1 = totales(prop), M = n => fmtMoney(n, o.moneda);
+    const filas = [["Precio unidad", o.valores.precio, prop.valores.precio], ["Gastos de retiro", o.valores.gastos, prop.valores.gastos], ["Quebranto", t0.quebranto, t1.quebranto], ["Sellado", t0.sellado, t1.sellado],
+      ["Crédito", t0.credito, t1.credito], ["Cuotas", o.valores.cuotas, prop.valores.cuotas], ["Cuota promedio", o.valores.cuota, prop.valores.cuota], ["Usado", t0.usado, t1.usado],
+      ["Dinero total (con reserva)", t0.efectivo, t1.efectivo], ["Valor total", t0.total + t0.quebranto + t0.sellado, t1.total + t1.quebranto + t1.sellado]];
+    const otroCli = c.cliente && c.cliente.dni && clean(o.cliente.dni) && c.cliente.dni !== String(o.cliente.dni).replace(/\D/g, "");
+    modal(`<div class="dlg"><div class="dh"><b>Números del calculador · OP ${esc(o.num)}</b><button class="x" data-close>×</button></div>
+      <div class="db"><div class="note">Cálculo del ${esc(new Date(c.ts).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }))} · cliente ${esc(c.cliente?.nombre || "—")} · ${esc([c.unidad?.marca, c.unidad?.modelo].filter(Boolean).join(" "))}</div>
+      ${otroCli ? `<div class="warnbox"><b>Ojo:</b> el DNI del calculador (${esc(c.cliente.dni)}) no es el de esta operación (${esc(o.cliente.dni)}).</div>` : ""}
+      <table class="g" style="width:100%;margin-top:8px"><tr><th></th><th class="r">En la operación</th><th class="r">Del calculador</th></tr>
+      ${filas.map(([l, a, b]) => `<tr${String(a ?? "") !== String(b ?? "") ? ' style="background:#fff7ed"' : ""}><td>${l}</td><td class="r">${typeof a === "number" ? esc(M(a)) : esc(a ?? "—")}</td><td class="r"><b>${typeof b === "number" ? esc(M(b)) : esc(b ?? "—")}</b></td></tr>`).join("")}</table>
+      <div class="note" style="margin-top:6px">Se mantiene la reserva cargada (${esc(M(t0.reserva))}); el efectivo se calcula como dinero total menos reserva. Datos del cliente y la unidad solo se completan si están vacíos.</div></div>
+      <div class="df"><button class="btn" data-close>Cancelar</button><button class="btn pri" id="ccOk">Usar estos números</button></div></div>`);
+    $("#ccOk").onclick = async e => {
+      e.target.disabled = true;
+      try { const nb = clone(prop); delete nb._id; nb._upd = new Date().toISOString(); nb._updBy = S.uid || null; await S.db.doc("ops/" + S.curId).set(nb); if (!S.dirty) S.cur = Object.assign(nb, { _id: S.curId }); closeModal(); toast("Números del calculador cargados"); renderOp(); }
+      catch (err) { e.target.disabled = false; toast("No se pudo guardar: " + (err && (err.code || err.message))); }
+    };
+  }
+
   if (!FILE_CATS.includes("Carpeta de entrega")) FILE_CATS.splice(FILE_CATS.length - 1, 0, "Carpeta de entrega");
   window.ATcarpeta = { modalCarpeta, modalFaltan, faqSugerida, faltaTodo };
 
@@ -144,9 +169,11 @@
     card.innerHTML = `<h3>Carpeta de entrega <span class="sub">${esc(modalidad(o).n)}</span></h3>
       <div style="padding:10px 14px;display:flex;flex-direction:column;gap:8px">
         ${l.length ? `<div class="note"><b style="color:#b45309">Faltan ${l.length} dato${l.length > 1 ? "s" : ""}</b> para los documentos: ${esc(l.slice(0, 4).map(m => m.l.toLowerCase()).join(", "))}${l.length > 4 ? "…" : ""}</div><button class="btn sm" id="ceFalta">Completar datos</button>` : `<div class="note" style="color:#15803d">Datos completos para los documentos.</div>`}
+        <button class="btn sm" id="ceCalc">Traer números del calculador</button>
         <button class="btn pri" id="ceArmar">Armar carpeta de entrega (PDF)</button></div>`;
     el.prepend(card);
     const f = card.querySelector("#ceFalta"); if (f) f.onclick = modalFaltan;
     card.querySelector("#ceArmar").onclick = modalCarpeta;
+    card.querySelector("#ceCalc").onclick = modalCalc;
   };
 })();
