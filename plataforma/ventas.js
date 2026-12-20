@@ -335,6 +335,7 @@
     const box = document.createElement("div");
     box.innerHTML = sec("log", "Google Drive", "Carpetas", `
       <label class="f full">Link de la carpeta principal (OPERACIONES GRAL)<input id="cfgDrive" value="${esc(S.cfg.driveBase || "")}" placeholder="https://drive.google.com/drive/folders/..."><span class="hint">Adentro se crean solas las carpetas del año (2027), los 12 meses y cada operación con COMERCIAL, LEGALES y GESTORIA.</span></label>
+      <label class="f full">Link de la carpeta de comprobantes de Administración<input id="cfgDriveAdm" value="${esc(S.cfg.driveAdmin || "https://drive.google.com/drive/folders/1MHLciMQdmtFk57p_CQ_uozuSQMu0b720")}"><span class="hint">Adentro se crea sola la carpeta de cada mes (ej: 12 - DICIEMBRE 2026) con los comprobantes cargados en Administración.</span></label>
       <div class="row"><button class="btn sm" id="cfgDriveCon" type="button">${ATDrive.conectado() ? "Drive conectado ✓" : "Conectar mi Google Drive"}</button></div>`);
     bar.before(box.firstElementChild);
     document.getElementById("cfgDriveCon").onclick = async e => { try { await ATDrive.conectar(); e.target.textContent = "Drive conectado ✓"; } catch (err) { toast(err.message); } };
@@ -342,7 +343,9 @@
     save.onclick = async () => {
       const link = document.getElementById("cfgDrive").value.trim();
       if (link && !ATDrive.idDeLink(link)) { toast("El link de Drive no es válido"); return; }
-      S.cfg = Object.assign({}, S.cfg, { driveBase: link }); await orig();
+      const adm = document.getElementById("cfgDriveAdm").value.trim();
+      if (adm && !ATDrive.idDeLink(adm)) { toast("El link de la carpeta de comprobantes no es válido"); return; }
+      S.cfg = Object.assign({}, S.cfg, { driveBase: link, driveAdmin: adm }); await orig();
     };
   };
 })();
