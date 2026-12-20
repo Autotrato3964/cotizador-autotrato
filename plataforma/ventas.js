@@ -362,6 +362,28 @@
       <label class="f full">Link de la carpeta de comprobantes de Administración<input id="cfgDriveAdm" value="${esc(S.cfg.driveAdmin || "https://drive.google.com/drive/folders/1MHLciMQdmtFk57p_CQ_uozuSQMu0b720")}"><span class="hint">Adentro se crea sola la carpeta de cada mes (ej: 12 - DICIEMBRE 2026) con los comprobantes cargados en Administración.</span></label>
       <div class="row"><button class="btn sm" id="cfgDriveCon" type="button">${ATDrive.conectado() ? "Drive conectado ✓" : "Conectar mi Google Drive"}</button></div>`);
     bar.before(box.firstElementChild);
+    const rb = document.createElement("div");
+    rb.innerHTML = sec("log", "Respaldo", "Seguridad", `
+      <div class="row" style="align-items:center;gap:14px"><button class="btn sm" id="cfgBackup" type="button">Descargar respaldo completo</button><span class="note" id="cfgBackupN"></span></div>
+      <span class="hint">Descarga un archivo con todas las operaciones, pagos, documentos, administración y ventas cargadas (sin los archivos adjuntos, que están en Drive y en la base). Guardalo una vez por semana en un lugar seguro hasta tener copias automáticas.</span>`);
+    bar.before(rb.firstElementChild);
+    document.getElementById("cfgBackup").onclick = async e => {
+      const b = e.target, n = document.getElementById("cfgBackupN"); b.disabled = true;
+      try {
+        const sb = ATAuth.sb, todo = { fecha: new Date().toISOString(), datos: [], ventas: [] };
+        for (const t of ["datos", "ventas"]) {
+          for (let i = 0; ; i += 1000) {
+            n.textContent = `Leyendo ${t}… ${todo[t].length}`;
+            const { data, error } = await sb.from(t).select("*").range(i, i + 999);
+            if (error) throw error; todo[t].push(...data); if (data.length < 1000) break;
+          }
+        }
+        const blob = new Blob([JSON.stringify(todo)], { type: "application/json" });
+        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `respaldo-plataforma-autotrato-${todayISO()}.json`; document.body.appendChild(a); a.click(); a.remove();
+        n.textContent = `Listo: ${todo.datos.length} registros y ${todo.ventas.length} ventas.`;
+      } catch (x) { n.textContent = "No se pudo descargar: " + (x.message || x); }
+      b.disabled = false;
+    };
     const fb = document.createElement("div");
     fb.innerHTML = sec("doc", "Firma de recibos", "Imagen", `
       <div class="row" style="align-items:center;gap:14px"><span id="cfgFirmaPrev">${S.firma ? `<img src="${S.firma}" style="height:50px;background:#fff;border:1px solid #ddd;border-radius:6px;padding:4px">` : "<i>Sin firma cargada</i>"}</span>
