@@ -361,7 +361,7 @@ function totales(op) {
   const v = op.valores || {};
   const total = num(v.precio) + num(v.gastos);
   const quebranto = num(v.quebranto);
-  const selladoCalc = v.tieneCredito ? Math.round(num(v.cuotas) * num(v.cuota) * 0.012 * 1.21 * 100) / 100 : 0;
+  const selladoCalc = v.tieneCredito ? Math.round(num(v.cuotas) * num(v.cuota) * 0.012 * 100) / 100 : 0;
   const selladoManual = v.tieneCredito && v.selladoManual != null && v.selladoManual !== "";
   const sellado = v.tieneCredito ? (selladoManual ? num(v.selladoManual) : selladoCalc) : 0;
   const reserva = num(v.reserva);
@@ -388,7 +388,8 @@ function completarOp(o0, pagos, files) {
   const o = clone(o0); const v = o.valores = o.valores || {};
   const u = o.unidad = o.unidad || {};
   if (!clean(u.marca)) u.marca = marcaDe(u.modelo);
-  if (!clean(u.anio)) u.anio = anioDe(u.modelo) || (/0\s*KM/i.test((u.condicion || "") + " " + (u.modelo || "")) ? String(dparts(o.fecha)?.y || new Date().getFullYear()) : "");
+  // 0km: año en curso; en diciembre no se deduce (puede patentarse como modelo del año siguiente)
+  if (!clean(u.anio)) { const fp = dparts(o.fecha) || { y: new Date().getFullYear(), m: new Date().getMonth() + 1 }; u.anio = anioDe(u.modelo) || (/0\s*KM/i.test((u.condicion || "") + " " + (u.modelo || "")) && fp.m !== 12 ? String(fp.y) : ""); }
   if (o.tieneUsado) { const us = o.usado = o.usado || {}; if (!clean(us.marca)) us.marca = marcaDe(us.modelo); if (!clean(us.anio)) us.anio = anioDe(us.modelo); }
   if (num(v.reserva) && !v.reservaFecha) {
     const pr = (pagos || []).find(p => p.tipo === "Reserva");
