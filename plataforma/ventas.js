@@ -1,0 +1,303 @@
+/* =====================================================================
+   AutoTrato · Ventas cargadas por vendedores + carpetas de Drive
+   - Pestaña "Ventas nuevas": revisar, aprobar (crea la OP) o rechazar.
+   - Al aprobar: OP con número siguiente, archivos a la carpeta de la OP,
+     carpeta en Drive (año / mes / OP con COMERCIAL, LEGALES, GESTORIA) y CHECK.
+   - Documentos generados → LEGALES; archivos de gestoría → GESTORIA.
+   ===================================================================== */
+"use strict";
+(function () {
+  const sbc = () => ATAuth.sb;
+  const VT = { lista: [], sub: null, sync: {} };
+  const rol = () => (ATAuth.usuario() || {}).rol;
+  const revisa = () => ["admin", "administracion"].includes(rol());
+
+  /* ---------- categorías de archivos y subcarpeta de Drive ---------- */
+  const CAT_VENTA = { reserva: "Comprobante de reserva", calculador: "Calculador / cotización", dni: "DNI", dniCotitular: "DNI", servicio: "Servicio a nombre del titular",
+    titulo: "Título del usado", cedula: "Cédula del usado", fotos: "Fotos del usado", otros: "Otro" };
+  const GESTORIA = ["Registro / recibos de registro", "Informe de dominio", "Multas / infracciones", "Título", "Seguro", "Otro de gestoría"];
+  ["Servicio a nombre del titular", "Título del usado", "Cédula del usado", "Fotos del usado", ...GESTORIA].forEach(c => { if (!FILE_CATS.includes(c)) FILE_CATS.splice(FILE_CATS.length - 1, 0, c); });
+  const LEGALES = ["Oferta de compra firmada", "Acuerdo de conformidad firmado", "Boleto de compra", "Boleto de compraventa"];
+  const subcarpeta = cat => GESTORIA.includes(cat) ? "gestoria" : LEGALES.includes(cat) ? "legales" : "comercial";
+  const VEND = { "federicocolli@autotrato.com.ar": "Fede", "marianelab@autotrato.com.ar": "Marianella", "natich@autotrato.com.ar": "Nati", "comercial@autotrato.com.ar": "Nati", "mfrontalini@autotrato.com.ar": "Maria" };
+
+  /* ---------- estilos ---------- */
+  const st = document.createElement("style");
+  st.textContent = `.vt-badge{background:#e91e8c!important;color:#fff!important}
+  .vtl{display:flex;flex-direction:column;gap:10px}.vti{background:#fff;border:1px solid var(--line);border-left:4px solid #e91e8c;border-radius:10px;padding:12px 16px;display:flex;justify-content:space-between;gap:12px;align-items:center;cursor:pointer}
+  .vti.aprobada{border-left-color:#0f9f6e;opacity:.75}.vti.rechazada{border-left-color:#c00;opacity:.6}
+  .vti b{display:block}.vti small{color:var(--muted)}
+  .vtd table{width:100%;border-collapse:collapse;font-size:.9rem}.vtd td{padding:6px 8px;border-bottom:1px solid var(--line)}.vtd td:first-child{color:var(--muted);width:40%}
+  .vtf{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.vtf a{font-size:.78rem;border:1px solid var(--line);border-radius:7px;padding:4px 8px;text-decoration:none;color:var(--ink);background:#fff}
+  .drv{display:flex;flex-direction:column;gap:8px;padding:12px 14px}.drv .row{display:flex;gap:8px;flex-wrap:wrap}
+  .rol-entregas #tabVentas{display:none!important}`;
+  document.head.appendChild(st);
+
+  /* ---------- pestaña y panel ---------- */
+  const tabs = document.getElementById("tabs");
+  const tb = document.createElement("button"); tb.setAttribute("role", "tab"); tb.dataset.v = "ventas"; tb.id = "tabVentas"; tb.setAttribute("aria-selected", "false");
+  tb.innerHTML = `Ventas nuevas<span class="cnt" id="cVentas">0</span>`; tb.hidden = true;
+  tabs.insertBefore(tb, tabs.children[1]);
+  const panel = document.createElement("section"); panel.className = "panel"; panel.id = "v-ventas"; panel.hidden = true;
+  document.querySelector("section#v-cfg").after(panel);
+
+  const baseRender = window.render;
+  window.render = function (fromData) { if (S.view === "ventas") { if (!fromData) pintarVentas(); else pintarVentas(); return; } return baseRender.apply(this, arguments); };
+
+  async function cargarVentas() {
+    if (!revisa()) return;
+    const { data } = await sbc().from("ventas").select("*").order("creado", { ascending: false }).limit(300);
+    VT.lista = data || [];
+    const n = VT.lista.filter(v => v.estado === "nueva").length;
+    document.getElementById("cVentas").textContent = n;
+    tb.classList.toggle("vt-badge", n > 0);
+    if (S.view === "ventas") pintarVentas();
+  }
+  ATAuth.requerir("operaciones").then(() => {
+    if (!revisa()) return;
+    tb.hidden = false; cargarVentas();
+    sbc().channel("ventas-cambios").on("postgres_changes", { event: "*", schema: "public", table: "ventas" }, p => {
+      if (p.eventType === "INSERT") toast("Entró una venta nueva: " + (p.new && p.new.asunto || ""), 6000);
+      cargarVentas();
+    }).subscribe();
+  });
+
+  const fmoney = n => n == null || n === "" ? "—" : fmtMoney(num(n), "ARS");
+  function pintarVentas() {
+    const el = panel; const f = VT.filtro || "nueva";
+    const l = VT.lista.filter(v => f === "todas" || v.estado === f);
+    el.innerHTML = `<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;flex-wrap:wrap">
+      <div class="row" style="gap:6px">${[["nueva", "Para revisar"], ["aprobada", "Aprobadas"], ["rechazada", "Rechazadas"], ["todas", "Todas"]].map(([k, t]) => `<button class="btn sm ${f === k ? "pri" : ""}" data-vf="${k}">${t}</button>`).join("")}</div>
+      <span class="note">Los vendedores cargan las ventas desde "Cargar venta" en la portada.</span></div>
+      ${l.length ? `<div class="vtl">${l.map(v => `<div class="vti ${v.estado}" data-vid="${v.id}"><div><b>${esc(v.asunto)}</b><small>${esc(v.vendedor_nombre || v.vendedor_email)} · ${esc(new Date(v.creado).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }))} · ${v.archivos.length} archivos${v.op_id ? " · " + esc(v.op_id.replace("op-", "OP ")) : ""}</small></div>
+        <span class="chip ${v.estado === "nueva" ? "a" : v.estado === "aprobada" ? "g" : "m"}">${v.estado === "nueva" ? "Para revisar" : v.estado}</span></div>`).join("")}</div>` : `<div class="empty">No hay ventas en esta lista.</div>`}`;
+    el.onclick = e => {
+      const fb = e.target.closest("[data-vf]"); if (fb) { VT.filtro = fb.dataset.vf; pintarVentas(); return; }
+      const it = e.target.closest("[data-vid]"); if (it) verVenta(VT.lista.find(v => v.id === it.dataset.vid));
+    };
+  }
+
+  async function urlFirmada(path) { const { data } = await sbc().storage.from("ventas").createSignedUrl(path, 3600); return data && data.signedUrl; }
+  async function verVenta(v) {
+    if (!v) return; const d = v.datos || {};
+    const fila = (k, x) => `<tr><td>${esc(k)}</td><td>${esc(x) || "—"}</td></tr>`;
+    modal(`<div class="dlg wide"><div class="dh"><b>${esc(v.asunto)}</b><button class="x" data-close>×</button></div><div class="db vtd">
+      <table>${fila("Vendedor", v.vendedor_nombre || v.vendedor_email)}${fila("Cliente", d.nombre)}${fila("DNI", d.dni)}${fila("Teléfono / mail", [d.tel, d.email].filter(Boolean).join(" · "))}${fila("Localidad", [d.localidad, d.provincia].filter(Boolean).join(", "))}${d.cotitular ? fila("Co-titular", d.cotitular) : ""}
+      ${fila("Vehículo", (d.vehiculo || "") + " · " + (d.condicion || ""))}${fila("Precio de venta", fmoney(d.precio))}${fila("Reserva", fmoney(d.reserva))}${fila("Efectivo a entregar", fmoney(d.efectivo))}
+      ${fila("Crédito", d.credito ? `${fmoney(d.credito)} · ${d.banco || ""} ${d.tipoCredito || ""} · ${d.cuotas || "?"} cuotas` : "Sin crédito")}
+      ${fila("Usado", d.entregaUsado === "SI" ? `${d.usado || ""} ${d.usadoDominio || ""} · toma ${fmoney(d.precioToma)}` : "No")}${fila("Origen", d.origen)}${d.obs ? fila("Observaciones", d.obs) : ""}</table>
+      <div class="vtf" id="vtFiles">${v.archivos.map((f, i) => `<a href="#" data-fi="${i}">${esc(f.catNombre)}: ${esc(f.name)}</a>`).join("")}</div>
+      ${v.estado !== "nueva" ? `<p class="note">Estado: <b>${esc(v.estado)}</b>${v.revisado_por ? " por " + esc(v.revisado_por) : ""}${v.nota_revision ? " · " + esc(v.nota_revision) : ""}</p>` : ""}
+      </div><div class="df">${v.estado === "nueva" ? `<button class="btn" id="vtRech">Rechazar…</button><button class="btn pri" id="vtOk">Aprobar y crear OP</button>` : v.op_id ? `<button class="btn pri" id="vtAbrir">Abrir ${esc(v.op_id.replace("op-", "OP "))}</button>` : `<button class="btn" data-close>Cerrar</button>`}</div></div>`);
+    document.getElementById("vtFiles").onclick = async e => { const a = e.target.closest("[data-fi]"); if (!a) return; e.preventDefault(); const u = await urlFirmada(v.archivos[+a.dataset.fi].path); if (u) window.open(u, "_blank"); };
+    const ab = document.getElementById("vtAbrir"); if (ab) ab.onclick = () => { closeModal(); openOp(v.op_id); };
+    const rc = document.getElementById("vtRech"); if (rc) rc.onclick = async () => {
+      const nota = prompt("Motivo del rechazo (lo ve el vendedor):", ""); if (nota === null) return;
+      await sbc().from("ventas").update({ estado: "rechazada", nota_revision: nota, revisado_por: ATAuth.usuario().nombre, revisado: new Date().toISOString() }).eq("id", v.id);
+      closeModal(); toast("Venta rechazada"); cargarVentas();
+    };
+    const ok = document.getElementById("vtOk"); if (ok) ok.onclick = () => aprobar(v, ok);
+  }
+
+  /* ---------- aprobar: OP + archivos + Drive + check ---------- */
+  function opDesdeVenta(v) {
+    const d = v.datos || {}; const o = nuevaOp();
+    o.fecha = todayISO(); o.vendedor = VEND[v.vendedor_email] || (v.vendedor_nombre || "").split(" ")[0]; o.refLead = d.origen || "";
+    Object.assign(o.cliente, { nombre: d.nombre || "", dni: d.dni || "", tel: d.tel || "", email: d.email || "", localidad: d.localidad || "", provincia: d.provincia || o.cliente.provincia });
+    Object.assign(o.unidad, { condicion: d.condicion || "0KM", modelo: d.vehiculo || "" });
+    if (d.cotitular) { o.tieneCotitular = true; o.cotitular.nombre = d.cotitular; }
+    if (d.entregaUsado === "SI") { o.tieneUsado = true; Object.assign(o.usado, { modelo: d.usado || "", dominio: d.usadoDominio || "", valor: d.precioToma }); o.tipoOp = "LLAVE X LLAVE"; }
+    Object.assign(o.valores, { precio: d.precio, reserva: d.reserva, efectivo: d.efectivo, tieneCredito: !!d.credito, credito: d.credito, banco: [d.banco, d.tipoCredito].filter(Boolean).join(" "), cuotas: d.cuotas || "" });
+    o.obs = d.obs || ""; o.ventaId = v.id;
+    return o;
+  }
+  async function aprobar(v, btn) {
+    const base = ATDrive.idDeLink(S.cfg.driveBase);
+    btn.disabled = true; btn.textContent = "Creando…";
+    try {
+      if (base) await ATDrive.conectar();          // primero: pide permiso a Google dentro del clic
+    } catch (e) { toast("Sin Drive por ahora (" + e.message + "). La OP se crea igual y después sincronizás.", 6000); }
+    try {
+      const o = opDesdeVenta(v);
+      o.num = await siguiente("op"); o._at = o._upd = new Date().toISOString(); o._by = o._updBy = S.uid;
+      const id = "op-" + o.num;
+      await S.db.doc("ops/" + id).set(o);
+      btn.textContent = "Copiando archivos…";
+      for (const f of v.archivos) {
+        const { data: blob } = await sbc().storage.from("ventas").download(f.path);
+        if (!blob) continue;
+        const file = new File([blob], f.name, { type: f.type || blob.type });
+        const as = await getAssets(); const r = await as.upload(file, { type: f.type || blob.type });
+        const fid = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        await S.db.doc("files/" + fid).set({ opId: id, opNum: o.num, cat: CAT_VENTA[f.cat] || "Otro", name: f.name, assetId: r.id, size: f.size, type: f.type || blob.type, creado: new Date().toISOString(), por: S.uid, deVenta: true });
+      }
+      await sbc().from("ventas").update({ estado: "aprobada", op_id: id, revisado_por: ATAuth.usuario().nombre, revisado: new Date().toISOString() }).eq("id", v.id);
+      closeModal(); toast(`OP ${o.num} creada`);
+      cargarVentas(); openOp(id);
+      if (base && ATDrive.conectado()) { await new Promise(r => setTimeout(r, 800)); try { await crearDrive(id, true); } catch (e) { toast("Drive: " + e.message + ". Podés reintentar desde la tarjeta Google Drive de la OP.", 7000); } }
+    } catch (e) { toast("No se pudo aprobar: " + e.message, 7000); btn.disabled = false; btn.textContent = "Aprobar y crear OP"; }
+  }
+
+  /* ---------- sincronización con Drive ---------- */
+  const syncDoc = id => VT.sync[id] || { folders: null, items: {} };
+  async function leerSync(opId) { const s = await S.db.doc("drive/" + opId).get(); VT.sync[opId] = s.exists ? clone(s.data()) : { folders: null, items: {} }; return VT.sync[opId]; }
+  async function guardarSync(opId) { await S.db.doc("drive/" + opId).set(VT.sync[opId]); }
+  const nombreFile = (f, i) => f.name;
+
+  async function crearDrive(opId, conCheck) {
+    const base = ATDrive.idDeLink(S.cfg.driveBase);
+    if (!base) { toast("Configurá la carpeta de Drive en Ajustes"); return; }
+    await ATDrive.conectar();
+    const o = opById(opId) || (S.curId === opId ? S.cur : null); if (!o) return;
+    const sy = await leerSync(opId);
+    toast("Creando carpetas en Drive…");
+    if (!sy.folders) { sy.folders = await ATDrive.estructuraOp(base, o); await guardarSync(opId); }
+    await sincronizar(opId, true);
+    if (conCheck && !sy.items["check"]) await generarCheck(opId);
+    renderOpSide();
+  }
+  async function sincronizar(opId, silencioso) {
+    await ATDrive.conectar();
+    const sy = VT.sync[opId] || await leerSync(opId); if (!sy.folders) return 0;
+    const o = opById(opId); let n = 0;
+    // archivos de la carpeta de la OP
+    const files = S.curId === opId ? S.files : [];
+    for (const f of files) {
+      const k = "file:" + f._id; if (sy.items[k]) continue;
+      try {
+        const blob = await (await fetch(await window.AT_fileUrlAsync(f))).blob();
+        const r = await ATDrive.subir(sy.folders[subcarpeta(f.cat)], blob, f.name);
+        sy.items[k] = r.id; n++;
+      } catch (e) { console.warn(e); }
+    }
+    // documentos generados → LEGALES
+    for (const d of docsDeOp(opId)) {
+      const k = "doc:" + d._id; if (sy.items[k]) continue;
+      try { const blob = await pdfDeDoc(d); const r = await ATDrive.subir(sy.folders.legales, blob, nombreArchivo(d)); sy.items[k] = r.id; n++; } catch (e) { console.warn(e); }
+    }
+    await guardarSync(opId);
+    if (!silencioso || n) toast(n ? `${n} archivo${n > 1 ? "s" : ""} guardado${n > 1 ? "s" : ""} en Drive` : "Drive ya estaba al día");
+    if (S.curId === opId) renderOpSide();
+    return n;
+  }
+  window.ATsincronizar = sincronizar;
+
+  async function pdfDeDoc(d) {
+    const stage = document.getElementById("stage");
+    const pages = armarHojas(d, stage);
+    await document.fonts?.ready;
+    const pdf = new jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
+    for (let i = 0; i < pages.length; i++) {
+      const cv = await html2canvas(pages[i], { scale: 2, backgroundColor: "#ffffff", logging: false, useCORS: true });
+      if (i) pdf.addPage();
+      pdf.addImage(cv.toDataURL("image/jpeg", 0.88), "JPEG", 0, 0, 210, 297, undefined, "FAST");
+    }
+    stage.innerHTML = "";
+    return pdf.output("blob");
+  }
+
+  /* ---------- CHECK (planilla con resumen y links) ---------- */
+  async function generarCheck(opId) {
+    if (!window.ExcelJS) { toast("No cargó el generador del check"); return; }
+    const sy = VT.sync[opId]; const o = opById(opId); if (!sy || !o) return;
+    const buf = await (await fetch("check-plantilla.xlsx")).arrayBuffer();
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
+    const ws = wb.worksheets[0];
+    const link = cat => { const f = S.files.find(x => x.cat === cat && sy.items["file:" + x._id]); return f ? { text: "Ver archivo", hyperlink: "https://drive.google.com/file/d/" + sy.items["file:" + f._id] + "/view" } : null; };
+    const hay = cat => S.files.some(x => x.cat === cat);
+    const set = (ref, v) => { if (v != null && v !== "") ws.getCell(ref).value = v; };
+    const v = o.valores || {}; const t = totales(o);
+    set("A1", `OP ${o.num} · ${ATDrive.nombreOp(o).replace(/^\d+\s/, "")}`);
+    set("B4", new Date()); set("F4", { text: "Carpeta de la OP", hyperlink: sy.folders.url });
+    set("D6", hay("Comprobante de reserva")); set("F6", link("Comprobante de reserva"));
+    set("F7", num(v.reserva) || null);
+    set("D9", hay("Calculador / cotización")); set("F9", link("Calculador / cotización"));
+    const dnis = S.files.filter(x => x.cat === "DNI");
+    set("D13", dnis.length > 0); set("D14", dnis.length > 1); set("D15", dnis.length > 2); set("D16", dnis.length > 3);
+    set("F13", link("DNI"));
+    set("D17", hay("Servicio a nombre del titular")); set("F17", link("Servicio a nombre del titular"));
+    if (o.tieneUsado) {
+      set("F18", [o.usado.modelo, o.usado.dominio].filter(Boolean).join(" · ") + (o.usado.valor ? " · toma " + fmtMoney(num(o.usado.valor), "ARS") : ""));
+      set("D19", hay("Título del usado")); set("F19", link("Título del usado"));
+      const ced = S.files.filter(x => x.cat === "Cédula del usado"); set("D20", ced.length > 0); set("D21", ced.length > 1); set("F20", link("Cédula del usado"));
+      set("F22", S.files.filter(x => x.cat === "Fotos del usado").length + " fotos en COMERCIAL");
+      set("E41", "DOMINIO: " + (o.usado.dominio || ""));
+    }
+    if (v.tieneCredito) {
+      set("F24", num(v.credito) || null); set("F25", v.banco); set("F26", v.cuotas ? v.cuotas + " cuotas" : ""); set("F27", num(v.cuota) || null); set("F28", t.quebranto || null);
+      set("E57", "MONTO: " + fmtMoney(num(v.credito), "ARS")); set("E58", "ENTIDAD FINANCIERA: " + (v.banco || "")); set("E60", "CANTIDAD DE CUOTAS: " + (v.cuotas || ""));
+    }
+    set("F29", t.saldo > 0 ? t.saldo : null);
+    set("E62", "DOMINIO: " + (o.unidad.dominio || "") + "   ·   " + nombreAuto(o.unidad));
+    const out = await wb.xlsx.writeBuffer();
+    const r = await ATDrive.subir(sy.folders.comercial, new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "CHECK " + ATDrive.nombreOp(o), ATDrive.SHEET);
+    sy.items["check"] = r.id; await guardarSync(opId);
+    toast("Check creado en la carpeta COMERCIAL");
+  }
+
+  /* ---------- tarjeta "Drive" en la ficha de la OP ---------- */
+  const sideBase = window.renderOpSide;
+  window.renderOpSide = function () {
+    sideBase.apply(this, arguments);
+    const el = document.getElementById("opSide"); if (!el || !S.curId) return;
+    const opId = S.curId;
+    if (!VT.sync[opId]) { VT.sync[opId] = { folders: null, items: {}, _cargando: true }; leerSync(opId).then(() => { if (S.curId === opId) renderOpSide(); }); return; }
+    const sy = VT.sync[opId]; if (sy._cargando) return;
+    const base = ATDrive.idDeLink(S.cfg.driveBase);
+    const pend = (S.files.filter(f => !sy.items["file:" + f._id]).length + docsDeOp(opId).filter(d => !sy.items["doc:" + d._id]).length);
+    const card = document.createElement("div"); card.className = "card"; card.style.borderTop = "3px solid #0f9f6e";
+    card.innerHTML = `<h3>Google Drive <span class="sub">${sy.folders ? "COMERCIAL · LEGALES · GESTORIA" : "Sin carpeta todavía"}</span></h3><div class="drv">
+      ${!base ? `<div class="note">Falta configurar la carpeta principal de Drive en <b>Ajustes</b>.</div>` :
+        sy.folders ? `<div class="row"><a class="btn sm" href="${esc(sy.folders.url)}" target="_blank" rel="noopener">Abrir carpeta</a><button class="btn sm ${pend ? "pri" : ""}" data-dsync>${pend ? `Guardar ${pend} pendiente${pend > 1 ? "s" : ""} en Drive` : "Al día ✓"}</button>${sy.items.check ? `<a class="btn sm" href="https://docs.google.com/spreadsheets/d/${esc(sy.items.check)}" target="_blank" rel="noopener">Check</a>` : `<button class="btn sm" data-dcheck>Crear check</button>`}</div>
+          <div class="note">${esc(sy.folders.nombre || "")}</div>` :
+        `<button class="btn sm pri" data-dcrear>Crear carpeta en Drive</button><div class="note">Crea año / mes / OP con COMERCIAL, LEGALES y GESTORIA, sube los archivos y arma el check.</div>`}</div>`;
+    el.appendChild(card);
+    card.onclick = async e => {
+      e.stopPropagation();
+      const b = e.target.closest("button"); if (!b) return;
+      b.disabled = true; const old = b.textContent; b.textContent = "Un momento…";
+      try {
+        if (b.hasAttribute("data-dcrear")) await crearDrive(opId, true);
+        else if (b.hasAttribute("data-dsync")) await sincronizar(opId);
+        else if (b.hasAttribute("data-dcheck")) { await ATDrive.conectar(); await sincronizar(opId, true); await generarCheck(opId); renderOpSide(); }
+      } catch (err) { toast("Drive: " + err.message, 6000); b.disabled = false; b.textContent = old; }
+    };
+  };
+
+  /* ---------- al subir archivos o generar documentos, va solo a Drive si ya está conectado ---------- */
+  const subirBase = window.subirArchivo;
+  window.subirArchivo = async function (file, meta) {
+    const row = await subirBase.apply(this, arguments);
+    const sy = VT.sync[row.opId];
+    if (sy && sy.folders && ATDrive.conectado()) {
+      ATDrive.subir(sy.folders[subcarpeta(row.cat)], file, file.name).then(r => { sy.items["file:" + row._id] = r.id; return guardarSync(row.opId); }).then(() => { if (S.curId === row.opId) renderOpSide(); }).catch(() => {});
+    }
+    return row;
+  };
+  const guardarDocBase = window.guardarDoc;
+  window.guardarDoc = async function (rec) {
+    const id = await guardarDocBase.apply(this, arguments);
+    const opId = rec && (rec.opId || (rec.opIds || [])[0]); const sy = opId && VT.sync[opId];
+    if (id && sy && sy.folders && ATDrive.conectado()) setTimeout(() => sincronizar(opId, true).catch(() => {}), 1500);
+    return id;
+  };
+
+  /* ---------- Ajustes: carpeta principal de Drive ---------- */
+  const cfgBase = window.renderCfg;
+  window.renderCfg = function () {
+    cfgBase.apply(this, arguments);
+    const el = document.getElementById("v-cfg"); const bar = el.querySelector(".stickybar");
+    const box = document.createElement("div");
+    box.innerHTML = sec("log", "Google Drive", "Carpetas", `
+      <label class="f full">Link de la carpeta principal (OPERACIONES GRAL)<input id="cfgDrive" value="${esc(S.cfg.driveBase || "")}" placeholder="https://drive.google.com/drive/folders/..."><span class="hint">Adentro se crean solas las carpetas del año (2027), los 12 meses y cada operación con COMERCIAL, LEGALES y GESTORIA.</span></label>
+      <div class="row"><button class="btn sm" id="cfgDriveCon" type="button">${ATDrive.conectado() ? "Drive conectado ✓" : "Conectar mi Google Drive"}</button></div>`);
+    bar.before(box.firstElementChild);
+    document.getElementById("cfgDriveCon").onclick = async e => { try { await ATDrive.conectar(); e.target.textContent = "Drive conectado ✓"; } catch (err) { toast(err.message); } };
+    const save = document.getElementById("bCfg"); const orig = save.onclick;
+    save.onclick = async () => {
+      const link = document.getElementById("cfgDrive").value.trim();
+      if (link && !ATDrive.idDeLink(link)) { toast("El link de Drive no es válido"); return; }
+      S.cfg = Object.assign({}, S.cfg, { driveBase: link }); await orig();
+    };
+  };
+})();

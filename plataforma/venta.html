@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e91e8c">
+<title>Cargar venta · AutoTrato</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth.js"></script>
+<style>
+:root{--bg:#f8f9fc;--surface:#fff;--ink:#1a1a2e;--muted:#64748b;--line:#e2e8f0;--accent:#e91e8c;--accent-dark:#c01070;--soft:#fce4f3;--ok:#0f9f6e}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,"Segoe UI",system-ui,sans-serif;font-size:15px;line-height:1.45;padding:16px 12px 60px}
+.wrap{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:#fff;border-bottom:2px solid var(--accent);border-radius:11px;padding:12px 18px;box-shadow:0 2px 10px rgba(233,30,140,.08)}
+.logo{font-size:1.3rem;font-weight:900;color:var(--accent)}.logo span{color:var(--ink)}
+h1{font-size:.72rem;margin:0 0 0 10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;display:inline}
+.hb{display:flex;gap:8px;flex-wrap:wrap}
+.pill{font:inherit;font-size:.78rem;border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 12px;color:var(--muted);text-decoration:none;cursor:pointer}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line)}
+.tabs button{font:inherit;font-weight:600;border:0;background:none;padding:10px 12px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
+.tabs button[aria-selected=true]{color:var(--accent);border-color:var(--accent)}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card h3{margin:0;padding:12px 16px;font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;background:var(--soft);color:var(--accent-dark)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px}
+.f{display:flex;flex-direction:column;gap:4px;font-size:.72rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.f.full{grid-column:1/-1}
+input,select,textarea{font:inherit;font-size:15px;color:var(--ink);border:1.5px solid var(--line);border-radius:9px;padding:10px 12px;background:#fff;text-transform:none;letter-spacing:0;font-weight:400}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);border-color:var(--accent)}
+.up{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:16px}
+.slot{border:1.5px dashed #cbd5e1;border-radius:11px;padding:12px;display:flex;flex-direction:column;gap:8px;background:#fcfcfd}
+.slot.req{border-color:#f0a6cf}
+.slot b{font-size:.88rem}.slot small{color:var(--muted);font-size:.74rem}
+.slot .add{font:inherit;font-weight:600;font-size:.82rem;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:8px;padding:7px 10px;cursor:pointer;align-self:flex-start}
+.slot ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.slot li{display:flex;justify-content:space-between;gap:6px;font-size:.8rem;background:#fff;border:1px solid var(--line);border-radius:7px;padding:5px 8px}
+.slot li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot li button{border:0;background:none;color:#c00;cursor:pointer;font-size:1rem;line-height:1}
+.bar{position:sticky;bottom:0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:flex;align-items:center;gap:12px;justify-content:space-between;box-shadow:0 -4px 20px rgba(0,0,0,.05)}
+.bar .as{font-size:.8rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:12px 18px;background:var(--accent);color:#fff;cursor:pointer;white-space:nowrap}
+.btn:disabled{opacity:.6}
+.list{display:flex;flex-direction:column;gap:10px}
+.vt{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.vt b{display:block}.vt small{color:var(--muted)}
+.chip{font-size:.7rem;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap;text-transform:uppercase}
+.chip.nueva{background:#fef3c7;color:#92400e}.chip.aprobada{background:#d1fae5;color:#065f46}.chip.rechazada{background:#fee2e2;color:#991b1b}
+.empty{color:var(--muted);text-align:center;padding:30px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:.88rem;z-index:9999;max-width:90vw}
+.prog{height:6px;background:var(--line);border-radius:9px;overflow:hidden;flex:1}.prog i{display:block;height:100%;background:var(--accent);width:0;transition:width .2s}
+@media(max-width:640px){.grid,.up{grid-template-columns:1fr}.f.full{grid-column:auto}.bar{flex-direction:column;align-items:stretch}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><span class="logo">Auto<span>Trato</span></span><h1>Cargar venta</h1></div>
+    <div class="hb"><a class="pill" href="index.html">Inicio</a><button class="pill" id="who" onclick="ATAuth.salir()">Salir</button></div>
+  </header>
+  <nav class="tabs"><button data-t="nueva" aria-selected="true">Nueva venta</button><button data-t="mias" aria-selected="false">Mis ventas</button></nav>
+
+  <form id="fv" autocomplete="off">
+    <div class="card"><h3>Cliente</h3><div class="grid">
+      <label class="f full">Nombre y apellido *<input name="nombre" required></label>
+      <label class="f">DNI *<input name="dni" inputmode="numeric" required></label>
+      <label class="f">Teléfono<input name="tel" inputmode="tel"></label>
+      <label class="f">Mail<input name="email" type="email"></label>
+      <label class="f">Localidad *<input name="localidad" required></label>
+      <label class="f">Provincia<select name="provincia"><option>NEUQUEN</option><option>RIO NEGRO</option><option>LA PAMPA</option><option>CORDOBA</option><option>MENDOZA</option><option>OTRA</option></select></label>
+      <label class="f">Co-titular / cónyuge (si hay)<input name="cotitular" placeholder="Nombre y DNI"></label>
+    </div></div>
+
+    <div class="card"><h3>Operación</h3><div class="grid">
+      <label class="f full">Vehículo reservado *<input name="vehiculo" required placeholder="Ej: TITANO FREEDOM 4X4 0KM"></label>
+      <label class="f">0KM o usado<select name="condicion"><option>0KM</option><option>USADO</option></select></label>
+      <label class="f">Precio de venta (sin gastos) *<input name="precio" inputmode="numeric" required></label>
+      <label class="f">Reserva abonada<input name="reserva" inputmode="numeric"></label>
+      <label class="f">Efectivo a entregar<input name="efectivo" inputmode="numeric"></label>
+      <label class="f">Acreedor prendario (banco)<input name="banco" list="bancos" placeholder="Sin crédito: dejar vacío"></label>
+      <label class="f">Tipo de crédito<select name="tipoCredito"><option value="">—</option><option>FIJO</option><option>UVA</option></select></label>
+      <label class="f">Monto del crédito<input name="credito" inputmode="numeric"></label>
+      <label class="f">Cuotas<input name="cuotas" inputmode="numeric" placeholder="Ej: 18"></label>
+      <label class="f">Origen del dato<select name="origen"><option>REFERIDO</option><option>PAUTA</option><option>WAP COMERCIAL</option><option>DATO VENDEDOR</option><option>PAGINA WEB</option><option>FACEBOOK</option><option>INSTAGRAM</option><option>RADIO</option><option>STAND</option><option>OTRO</option></select></label>
+      <label class="f">¿Entrega usado?<select name="entregaUsado" id="entregaUsado"><option value="NO">No</option><option value="SI">Sí</option></select></label>
+      <label class="f usado" hidden>Usado que entrega<input name="usado" placeholder="Ej: NISSAN KICKS PLAY SENSE 2025"></label>
+      <label class="f usado" hidden>Dominio del usado<input name="usadoDominio"></label>
+      <label class="f usado" hidden>Precio de toma del usado<input name="precioToma" inputmode="numeric"></label>
+      <label class="f full">Observaciones<textarea name="obs" rows="3"></textarea></label>
+    </div></div>
+    <datalist id="bancos"><option>GALICIA UVA</option><option>GALICIA FIJA</option><option>SUPERVIELLE UVA</option><option>SUPERVIELLE FIJA</option><option>SANTANDER UVA</option><option>SANTANDER FIJA</option><option>NACION</option><option>FCA</option><option>FABRICA</option><option>CREDICUOTAS</option><option>PRENDO</option></datalist>
+
+    <div class="card"><h3>Documentación</h3><div class="up" id="slots"></div></div>
+
+    <div class="bar"><div style="min-width:0;flex:1"><div class="as" id="asunto">Asunto: —</div><div class="prog" id="prog" hidden><i></i></div></div><button class="btn" id="bEnviar">Enviar venta</button></div>
+  </form>
+
+  <section id="mias" hidden><div class="list" id="lista"></div></section>
+</div>
+<script>
+"use strict";
+const sb = ATAuth.sb;
+const SLOTS = [
+  { k: "reserva", t: "Comprobante de reserva", d: "Uno o más pagos", req: true },
+  { k: "calculador", t: "Calculador / cotización", d: "El PDF o Excel del calculador", req: true },
+  { k: "dni", t: "DNI titular", d: "Frente y dorso", req: true },
+  { k: "dniCotitular", t: "DNI cónyuge / co-titular", d: "Frente y dorso, si corresponde" },
+  { k: "servicio", t: "Servicio a nombre del titular", d: "Luz, gas, agua…" },
+  { k: "titulo", t: "Título del usado", d: "Si entrega usado", usado: true },
+  { k: "cedula", t: "Cédula del usado", d: "Frente y dorso", usado: true },
+  { k: "fotos", t: "Fotos del usado", d: "Unas 10 fotos", usado: true, fotos: true },
+  { k: "otros", t: "Otros", d: "Cualquier otro archivo" }
+];
+const files = Object.fromEntries(SLOTS.map(s => [s.k, []]));
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = v => { const n = parseFloat(String(v || "").replace(/\./g, "").replace(",", ".").replace(/[^0-9.-]/g, "")); return isNaN(n) ? null : n; };
+const money = n => n == null ? "—" : "$ " + Math.round(n).toLocaleString("es-AR");
+function toast(m, ms = 3200) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
+let USER = null;
+
+function pintarSlots() {
+  const usado = $("#entregaUsado").value === "SI";
+  document.querySelectorAll(".f.usado").forEach(e => e.hidden = !usado);
+  $("#slots").innerHTML = SLOTS.filter(s => !s.usado || usado).map(s => `<div class="slot ${s.req || (s.usado && s.k !== "fotos") ? "req" : ""}" data-k="${s.k}">
+    <div><b>${esc(s.t)}${s.req ? " *" : ""}</b><br><small>${esc(s.d)}</small></div>
+    ${files[s.k].length ? `<ul>${files[s.k].map((f, i) => `<li><span>${esc(f.name)}</span><button type="button" data-del="${i}" title="Quitar">×</button></li>`).join("")}</ul>` : ""}
+    <button type="button" class="add">+ Agregar archivo${s.fotos ? "s" : ""}</button></div>`).join("");
+}
+$("#slots").addEventListener("click", e => {
+  const slot = e.target.closest(".slot"); if (!slot) return; const k = slot.dataset.k;
+  if (e.target.dataset.del != null) { files[k].splice(+e.target.dataset.del, 1); pintarSlots(); return; }
+  if (!e.target.classList.contains("add")) return;
+  const i = document.createElement("input"); i.type = "file"; i.multiple = true;
+  i.accept = k === "fotos" ? "image/*" : ".pdf,.jpg,.jpeg,.png,.webp,.heic,.xlsx,.xls,.doc,.docx";
+  i.onchange = () => { files[k].push(...i.files); pintarSlots(); };
+  i.click();
+});
+$("#entregaUsado").onchange = pintarSlots;
+
+function datos() {
+  const fd = new FormData($("#fv")); const d = Object.fromEntries(fd.entries());
+  Object.keys(d).forEach(k => d[k] = String(d[k]).trim());
+  ["nombre", "vehiculo", "localidad", "usado", "usadoDominio", "banco"].forEach(k => d[k] = (d[k] || "").toUpperCase());
+  ["precio", "reserva", "efectivo", "credito", "precioToma"].forEach(k => d[k] = num(d[k]));
+  d.dni = (d.dni || "").replace(/\D/g, "");
+  return d;
+}
+const asuntoDe = d => [d.dni, d.nombre, d.vehiculo].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+$("#fv").addEventListener("input", () => { $("#asunto").textContent = "Asunto: " + (asuntoDe(datos()) || "—"); });
+
+async function achicar(f) {
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 900000) return f;
+  try {
+    const img = await createImageBitmap(f); const k = Math.min(1, 1800 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const b = await new Promise(r => c.toBlob(r, "image/jpeg", 0.82));
+    return new File([b], f.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch (_) { return f; }
+}
+const limpio = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.\- ]+/g, "").replace(/\s+/g, "_").slice(0, 80);
+
+$("#fv").onsubmit = async e => {
+  e.preventDefault();
+  const d = datos();
+  const falta = [];
+  if (!d.nombre) falta.push("nombre"); if (!d.dni) falta.push("DNI"); if (!d.vehiculo) falta.push("vehículo"); if (!d.precio) falta.push("precio"); if (!d.localidad) falta.push("localidad");
+  SLOTS.filter(s => s.req && !files[s.k].length).forEach(s => falta.push(s.t));
+  if (d.entregaUsado === "SI" && !d.usado) falta.push("usado que entrega");
+  if (falta.length) { toast("Falta: " + falta.join(", "), 5000); return; }
+  const b = $("#bEnviar"); b.disabled = true; b.textContent = "Subiendo…";
+  const id = crypto.randomUUID(); const lista = [];
+  const todos = SLOTS.flatMap(s => files[s.k].map(f => [s, f]));
+  const pr = $("#prog"); pr.hidden = false; let n = 0;
+  try {
+    for (const [s, f0] of todos) {
+      const f = await achicar(f0);
+      const path = `${USER.email}/${id}/${s.k}-${String(++n).padStart(2, "0")}-${limpio(f.name)}`;
+      const { error } = await sb.storage.from("ventas").upload(path, f, { contentType: f.type || "application/octet-stream" });
+      if (error) throw new Error(`"${f0.name}": ${error.message}`);
+      lista.push({ cat: s.k, catNombre: s.t, name: f.name, path, size: f.size, type: f.type });
+      pr.firstElementChild.style.width = Math.round(n / todos.length * 100) + "%";
+    }
+    b.textContent = "Enviando…";
+    const asunto = asuntoDe(d);
+    const { error } = await sb.from("ventas").insert({ id, asunto, datos: d, archivos: lista, vendedor_nombre: USER.nombre });
+    if (error) throw new Error(error.message);
+    sb.functions.invoke("aviso-venta", { body: { id } }).catch(() => {});
+    toast("¡Venta enviada! Comercial ya recibió el aviso.", 4500);
+    $("#fv").reset(); SLOTS.forEach(s => files[s.k] = []); pintarSlots(); $("#asunto").textContent = "Asunto: —";
+    tab("mias");
+  } catch (err) { toast("No se pudo enviar: " + err.message, 6000); }
+  finally { b.disabled = false; b.textContent = "Enviar venta"; pr.hidden = true; pr.firstElementChild.style.width = "0"; }
+};
+
+async function cargarMias() {
+  const { data, error } = await sb.from("ventas").select("id,creado,asunto,estado,op_id,nota_revision,archivos,vendedor_email").eq("vendedor_email", USER.email).order("creado", { ascending: false }).limit(100);
+  const el = $("#lista");
+  if (error) { el.innerHTML = `<div class="empty">No se pudieron cargar tus ventas.</div>`; return; }
+  el.innerHTML = data.length ? data.map(v => `<div class="vt"><div><b>${esc(v.asunto)}</b><small>${new Date(v.creado).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })} · ${v.archivos.length} archivos${v.op_id ? " · " + esc(v.op_id.replace("op-", "OP ")) : ""}${v.nota_revision ? " · " + esc(v.nota_revision) : ""}</small></div><span class="chip ${v.estado}">${v.estado === "nueva" ? "En revisión" : v.estado}</span></div>`).join("") : `<div class="empty">Todavía no cargaste ventas.</div>`;
+}
+function tab(t) {
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.t === t)));
+  $("#fv").hidden = t !== "nueva"; $("#mias").hidden = t !== "mias";
+  if (t === "mias") cargarMias();
+}
+document.querySelector(".tabs").onclick = e => { const b = e.target.closest("button"); if (b) tab(b.dataset.t); };
+
+ATAuth.requerir("ventas", "Cargar venta").then(u => { USER = u; $("#who").textContent = u.nombre + " · Salir"; pintarSlots(); });
+</script>
+</body>
+</html>
