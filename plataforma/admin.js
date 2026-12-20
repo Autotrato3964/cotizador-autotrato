@@ -102,7 +102,7 @@
     if (a && box.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) { AD.pending = true; return; }
     if (document.querySelector("#modal .ov")) { AD.pending = true; return; }
     if (programar._t) return;
-    programar._t = requestAnimationFrame(() => { programar._t = 0; dibujar(); });
+    programar._t = requestAnimationFrame(() => { programar._t = 0; dibujar(); if (S.view === "ops" && !document.querySelector("#modal .ov")) { clearTimeout(programar._l); programar._l = setTimeout(() => { try { renderOpsList(); } catch (e) {} }, 300); } });
   }
   box.addEventListener("focusout", () => setTimeout(() => { if (AD.pending && !(document.activeElement && box.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) { AD.pending = false; dibujar(); } }, 0));
   const closeBase = window.closeModal;
@@ -162,9 +162,26 @@
     const gastos = (r.gastos || []).reduce((a, g) => a + num(g.monto), 0);
     return venta - num(r.costoCompra) - gastos;
   }
+  // posición de la venta dentro del mes del vendedor (1ª, 2ª, …): ordenadas por fecha y número de OP
+  function posMes(o) {
+    const m = mesDe(o.fecha);
+    const l = opsVivas().filter(x => (x.vendedor || "") === (o.vendedor || "") && mesDe(x.fecha) === m)
+      .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || num(a.num) - num(b.num));
+    const i = l.findIndex(x => x._id === o._id);
+    return i < 0 ? l.length + 1 : i + 1;
+  }
+  const ESCALAS = {
+    escala: n => n <= 5 ? 1.5 : 2,                       // vendedores con experiencia
+    escala_nuevo: n => n <= 3 ? 1 : n <= 5 ? 1.5 : 2     // vendedor nuevo
+  };
   function comisionCalc(o) {
-    const regla = (cfg().comisiones || {})[o.vendedor];
-    if (!regla || !num(regla.valor)) return { monto: 0, nota: "Sin regla" };
+    let regla = (cfg().comisiones || {})[o.vendedor] || { tipo: "escala" };
+    if (!ESCALAS[regla.tipo] && !num(regla.valor)) regla = { tipo: "escala" };   // sin configurar → escala general
+    if (ESCALAS[regla.tipo]) {
+      const n = posMes(o), pct = ESCALAS[regla.tipo](n), base = num(o.valores?.precio);
+      return { monto: Math.round(base * pct) / 100, pct, n, nota: `${String(pct).replace(".", ",")}% del precio · ${n}ª venta del mes` };
+    }
+    if (!num(regla.valor)) return { monto: 0, nota: "Sin regla" };
     if (regla.tipo === "fijo") return { monto: num(regla.valor), nota: "Fijo por unidad" };
     if (regla.tipo === "pct_venta") return { monto: Math.round(totales(o).total * num(regla.valor)) / 100, nota: `${regla.valor}% del valor` };
     const g = ganancia(o);
@@ -901,10 +918,29 @@
   }
 
   /* ---------- pagarés dentro de la ficha de la operación ---------- */
+  window.ATcomision = o => { if (!o || o.importado) return null; if (!AD.ready) asegurarDatos(); try { return comisionOp(o); } catch (e) { return null; } };
+  async function guardarComManual(o, v) {
+    const m = mesDe(o.fecha), calc = comisionCalc(o).monto, nl = clone(AD.liq[m] || { items: {} }); nl.items = nl.items || {};
+    nl.items[o._id] = Object.assign({}, nl.items[o._id], { vendedor: o.vendedor, manual: v == null || Math.abs(v - calc) < 0.5 ? null : v });
+    await guardar("liq", m, nl); AD.liq[m] = nl;
+  }
   const sideBase = window.renderOpSide;
   window.renderOpSide = function () {
     sideBase.apply(this, arguments);
     const el = document.getElementById("opSide"); if (!el || !S.curId) return;
+    const oC = opById(S.curId), cm = window.ATcomision(oC);
+    if (cm) {
+      const cc = document.createElement("div"); cc.className = "card adm-only"; cc.style.borderTop = "3px solid var(--a-admin)";
+      cc.innerHTML = `<h3>Comisión del vendedor <span class="sub">${esc(oC.vendedor || "Sin vendedor")}</span></h3>
+        <div style="padding:10px 14px;display:flex;flex-direction:column;gap:6px">
+          <div class="row" style="gap:8px;align-items:center"><input id="cmOp" class="num" style="max-width:170px;text-align:right" value="${esc(nf.format(cm.monto))}"><span class="note">${cm.manual ? `<b style="color:#b45309">Cargada a mano</b> · calculada ${esc(money(cm.calc.monto))} · <button class="lnk" id="cmAuto" type="button">volver al cálculo</button>` : esc(cm.calc.nota)}</span></div>
+          <div class="note">Para promos con comisión fija, escribí el monto y se guarda. Se ve igual en Administración → Comisiones.</div></div>`;
+      const sp = el.querySelector(".card"); sp ? sp.after(cc) : el.prepend(cc);
+      const inp = cc.querySelector("#cmOp");
+      inp.onkeydown = e => { if (e.key === "Enter") inp.blur(); };
+      inp.onblur = async () => { const v = parseMoney(inp.value); try { await guardarComManual(oC, v); toast("Comisión guardada"); renderOpSide(); renderOpsList && S.view === "ops" && renderOpsList(); } catch (x) { err(x); } };
+      const au = cc.querySelector("#cmAuto"); if (au) au.onclick = async () => { try { await guardarComManual(oC, null); renderOpSide(); } catch (x) { err(x); } };
+    }
     const ps = AD.pagares.filter(p => p.opId === S.curId && !p.anulado);
     const card = document.createElement("div"); card.className = "card adm-only"; card.style.borderTop = "3px solid var(--a-admin)";
     card.innerHTML = `<h3>Pagarés <span class="sub">${ps.length ? ps.length + " cargado" + (ps.length > 1 ? "s" : "") : "Van directo a Administración"}</span><span style="flex:1"></span><button class="btn sm" data-pnew="1">+ Cargar pagaré</button></h3>
@@ -930,10 +966,10 @@
         </tbody></table></div><button class="btn sm" id="jAdd" style="margin-top:8px">+ Agregar cuenta</button>
         <div class="note" style="margin-top:8px">"Desde": la fecha del saldo inicial. Los movimientos anteriores a esa fecha no se suman.</div></div></div>
       <div class="sec admin"><div class="sh"><span>Reglas de comisión por vendedor</span><span class="area">Administración</span></div><div class="bd">
-        ${vends.map(v => { const r = (c.comisiones || {})[v] || { tipo: "pct_ganancia", valor: null }; return `<div class="full row" data-v="${esc(v)}" style="gap:10px"><b style="min-width:120px">${esc(v)}</b>
-          <select data-r="tipo" style="width:auto"><option value="pct_ganancia" ${r.tipo === "pct_ganancia" ? "selected" : ""}>% de la ganancia</option><option value="pct_venta" ${r.tipo === "pct_venta" ? "selected" : ""}>% del valor de venta</option><option value="fijo" ${r.tipo === "fijo" ? "selected" : ""}>Monto fijo por unidad</option></select>
+        ${vends.map(v => { const r = (c.comisiones || {})[v] || { tipo: "escala", valor: null }; return `<div class="full row" data-v="${esc(v)}" style="gap:10px"><b style="min-width:120px">${esc(v)}</b>
+          <select data-r="tipo" style="width:auto"><option value="escala" ${r.tipo === "escala" ? "selected" : ""}>Escala: 1,5% hasta la 5ª venta del mes, 2% desde la 6ª</option><option value="escala_nuevo" ${r.tipo === "escala_nuevo" ? "selected" : ""}>Vendedor nuevo: 1% hasta la 3ª, 1,5% la 4ª y 5ª, 2% desde la 6ª</option><option value="pct_ganancia" ${r.tipo === "pct_ganancia" ? "selected" : ""}>% de la ganancia</option><option value="pct_venta" ${r.tipo === "pct_venta" ? "selected" : ""}>% del valor de venta</option><option value="fijo" ${r.tipo === "fijo" ? "selected" : ""}>Monto fijo por unidad</option></select>
           <input data-r="valor" class="num" style="width:150px" value="${r.valor == null ? "" : esc(nf.format(r.valor))}" placeholder="${r.tipo === "fijo" ? "$" : "%"}"></div>`; }).join("")}
-        <div class="full note">"% de la ganancia" usa la ficha de rentabilidad de cada operación.</div></div></div>
+        <div class="full note">Las escalas se calculan sobre el <b>precio de la unidad</b> (sin gastos, quebranto ni sellado) y cuentan las ventas del vendedor en el mes de la operación. Para promos con comisión fija, corregí el monto en la operación o en Comisiones. "% de la ganancia" usa la ficha de rentabilidad.</div></div></div>
       <div class="sec admin"><div class="sh"><span>Categorías</span><span class="area">Administración</span></div><div class="bd">
         <label class="f full">Categorías de egreso<textarea id="jE" rows="2">${esc(c.catEgreso.join(", "))}</textarea><span class="hint">Separadas por coma</span></label>
         <label class="f full">Categorías de ingreso<textarea id="jI" rows="2">${esc(c.catIngreso.join(", "))}</textarea></label></div></div>
