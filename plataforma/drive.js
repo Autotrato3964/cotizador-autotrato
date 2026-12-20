@@ -74,5 +74,14 @@
     return { op: opF.id, url: opF.webViewLink || ("https://drive.google.com/drive/folders/" + opF.id), nombre: opF.name, comercial: comercial.id, legales: legales.id, gestoria: gestoria.id };
   }
 
-  window.ATDrive = { conectar, conectado, api, carpeta, subir, estructuraOp, idDeLink, nombreOp, SHEET: "application/vnd.google-apps.spreadsheet" };
+  async function exportar(id, mime) {
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=${encodeURIComponent(mime)}`, { headers: { Authorization: "Bearer " + tok } });
+    if (!r.ok) throw new Error("Drive " + r.status); return r.arrayBuffer();
+  }
+  async function reemplazar(id, blob) {
+    const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media&supportsAllDrives=true`, { method: "PATCH", headers: { Authorization: "Bearer " + tok, "Content-Type": blob.type }, body: blob });
+    if (!r.ok) { const t = await r.text(); throw new Error("Drive " + r.status + ": " + (t.match(/"message":\s*"([^"]+)/) || [, t])[1]); }
+    return r.json();
+  }
+  window.ATDrive = { conectar, conectado, api, carpeta, subir, exportar, reemplazar, estructuraOp, idDeLink, nombreOp, SHEET: "application/vnd.google-apps.spreadsheet", XLSX: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
 })();

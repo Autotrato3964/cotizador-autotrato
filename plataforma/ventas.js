@@ -16,8 +16,15 @@
   const CAT_VENTA = { reserva: "Comprobante de reserva", calculador: "Calculador / cotización", dni: "DNI", dniCotitular: "DNI", servicio: "Servicio a nombre del titular",
     titulo: "Título del usado", cedula: "Cédula del usado", fotos: "Fotos del usado", otros: "Otro" };
   const GESTORIA = ["Registro / recibos de registro", "Informe de dominio", "Multas / infracciones", "Título", "Seguro", "Otro de gestoría"];
-  ["Servicio a nombre del titular", "Título del usado", "Cédula del usado", "Fotos del usado", ...GESTORIA].forEach(c => { if (!FILE_CATS.includes(c)) FILE_CATS.splice(FILE_CATS.length - 1, 0, c); });
-  const LEGALES = ["Oferta de compra firmada", "Acuerdo de conformidad firmado", "Boleto de compra", "Boleto de compraventa"];
+  const SCORING = "Scoring bienvenida (llamada)";
+  ["Servicio a nombre del titular", "Título del usado", "Cédula del usado", "Fotos del usado", SCORING, ...GESTORIA].forEach(c => { if (!FILE_CATS.includes(c)) FILE_CATS.splice(FILE_CATS.length - 1, 0, c); });
+  const LEGALES = ["Oferta de compra firmada", "Acuerdo de conformidad firmado", "Boleto de compraventa"];
+  /* audios de la llamada de scoring */
+  Object.assign(OK_TYPES, { "audio/mpeg": "MP3", "audio/mp4": "M4A", "audio/x-m4a": "M4A", "audio/aac": "AAC", "audio/ogg": "OGG", "audio/opus": "OPUS", "audio/wav": "WAV", "audio/x-wav": "WAV", "audio/webm": "WEBM", "audio/amr": "AMR" });
+  const elegirBase = window.elegirArchivo;
+  window.elegirArchivo = (accept, multiple) => elegirBase(accept === undefined ? ".pdf,.jpg,.jpeg,.png,.webp,.gif,.csv,.txt,.mp3,.m4a,.aac,.ogg,.opus,.wav,.webm,.amr" : accept, multiple);
+  const tipoBase = window.tipoArchivo;
+  window.tipoArchivo = f => tipoBase(f) || ({ mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", opus: "audio/opus", wav: "audio/wav", webm: "audio/webm", amr: "audio/amr" }[(f.name.split(".").pop() || "").toLowerCase()] || null);
   const subcarpeta = cat => GESTORIA.includes(cat) ? "gestoria" : LEGALES.includes(cat) ? "legales" : "comercial";
   const VEND = { "federicocolli@autotrato.com.ar": "Fede", "marianelab@autotrato.com.ar": "Marianella", "natich@autotrato.com.ar": "Nati", "comercial@autotrato.com.ar": "Nati", "mfrontalini@autotrato.com.ar": "Maria" };
 
@@ -212,40 +219,63 @@
   }
 
   /* ---------- CHECK (planilla con resumen y links) ---------- */
-  async function generarCheck(opId) {
+  async function generarCheck(opId, actualizar) {
     if (!window.ExcelJS) { toast("No cargó el generador del check"); return; }
     const sy = VT.sync[opId]; const o = opById(opId); if (!sy || !o) return;
-    const buf = await (await fetch("check-plantilla.xlsx")).arrayBuffer();
+    const buf = await (await fetch("check-plantilla.xlsx?v=2")).arrayBuffer();
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
     const ws = wb.worksheets[0];
-    const link = cat => { const f = S.files.find(x => x.cat === cat && sy.items["file:" + x._id]); return f ? { text: "Ver archivo", hyperlink: "https://drive.google.com/file/d/" + sy.items["file:" + f._id] + "/view" } : null; };
-    const hay = cat => S.files.some(x => x.cat === cat);
+    const files = S.curId === opId ? S.files : [];
+    const urlFile = f => sy.items["file:" + f._id] ? "https://drive.google.com/file/d/" + sy.items["file:" + f._id] + "/view" : null;
+    const link = cat => { const f = files.find(x => x.cat === cat && urlFile(x)); return f ? { text: f.name, hyperlink: urlFile(f) } : null; };
+    const hay = cat => files.some(x => x.cat === cat);
+    const docsT = t => docsDeOp(opId).filter(d => d.tipo === t).sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
+    const linkDoc = t => { const d = docsT(t).find(x => sy.items["doc:" + x._id]); return d ? { text: nombreArchivo(d), hyperlink: "https://drive.google.com/file/d/" + sy.items["doc:" + d._id] + "/view" } : null; };
     const set = (ref, v) => { if (v != null && v !== "") ws.getCell(ref).value = v; };
     const v = o.valores || {}; const t = totales(o);
-    set("A1", `OP ${o.num} · ${ATDrive.nombreOp(o).replace(/^\d+\s/, "")}`);
+    set("A1", ATDrive.nombreOp(o));
     set("B4", new Date()); set("F4", { text: "Carpeta de la OP", hyperlink: sy.folders.url });
     set("D6", hay("Comprobante de reserva")); set("F6", link("Comprobante de reserva"));
     set("F7", num(v.reserva) || null);
-    set("D9", hay("Calculador / cotización")); set("F9", link("Calculador / cotización"));
-    const dnis = S.files.filter(x => x.cat === "DNI");
-    set("D13", dnis.length > 0); set("D14", dnis.length > 1); set("D15", dnis.length > 2); set("D16", dnis.length > 3);
-    set("F13", link("DNI"));
-    set("D17", hay("Servicio a nombre del titular")); set("F17", link("Servicio a nombre del titular"));
+    set("D8", hay("Calculador / cotización")); set("F8", link("Calculador / cotización"));
+    set("D9", hay(SCORING)); set("F9", link(SCORING));
+    set("D10", hay("Boleto de compra")); set("F10", link("Boleto de compra"));
+    const dnis = files.filter(x => x.cat === "DNI");
+    set("D12", dnis.length > 0); set("D13", dnis.length > 1); set("D14", dnis.length > 2); set("D15", dnis.length > 3);
+    if (dnis[0] && urlFile(dnis[0])) set("F12", { text: dnis[0].name, hyperlink: urlFile(dnis[0]) });
+    if (dnis[1] && urlFile(dnis[1])) set("F13", { text: dnis[1].name, hyperlink: urlFile(dnis[1]) });
+    if (dnis[2] && urlFile(dnis[2])) set("F14", { text: dnis[2].name, hyperlink: urlFile(dnis[2]) });
+    if (dnis[3] && urlFile(dnis[3])) set("F15", { text: dnis[3].name, hyperlink: urlFile(dnis[3]) });
+    set("D16", hay("Servicio a nombre del titular")); set("F16", link("Servicio a nombre del titular"));
     if (o.tieneUsado) {
-      set("F18", [o.usado.modelo, o.usado.dominio].filter(Boolean).join(" · ") + (o.usado.valor ? " · toma " + fmtMoney(num(o.usado.valor), "ARS") : ""));
-      set("D19", hay("Título del usado")); set("F19", link("Título del usado"));
-      const ced = S.files.filter(x => x.cat === "Cédula del usado"); set("D20", ced.length > 0); set("D21", ced.length > 1); set("F20", link("Cédula del usado"));
-      set("F22", S.files.filter(x => x.cat === "Fotos del usado").length + " fotos en COMERCIAL");
-      set("E41", "DOMINIO: " + (o.usado.dominio || ""));
+      set("F17", [o.usado.modelo, o.usado.dominio].filter(Boolean).join(" · ") + (o.usado.valor ? " · toma " + fmtMoney(num(o.usado.valor), "ARS") : ""));
+      set("D18", hay("Título del usado")); set("F18", link("Título del usado"));
+      const ced = files.filter(x => x.cat === "Cédula del usado"); set("D19", ced.length > 0); set("D20", ced.length > 1);
+      if (ced[0] && urlFile(ced[0])) set("F19", { text: ced[0].name, hyperlink: urlFile(ced[0]) });
+      if (ced[1] && urlFile(ced[1])) set("F20", { text: ced[1].name, hyperlink: urlFile(ced[1]) });
+      const fotos = files.filter(x => x.cat === "Fotos del usado").length; if (fotos) set("F21", { text: fotos + " fotos en COMERCIAL", hyperlink: sy.folders.url });
     }
-    if (v.tieneCredito) {
-      set("F24", num(v.credito) || null); set("F25", v.banco); set("F26", v.cuotas ? v.cuotas + " cuotas" : ""); set("F27", num(v.cuota) || null); set("F28", t.quebranto || null);
-      set("E57", "MONTO: " + fmtMoney(num(v.credito), "ARS")); set("E58", "ENTIDAD FINANCIERA: " + (v.banco || "")); set("E60", "CANTIDAD DE CUOTAS: " + (v.cuotas || ""));
+    if (v.tieneCredito) { set("F23", num(v.credito) || null); set("F24", v.banco); set("F25", v.cuotas ? num(v.cuotas) : null); set("F26", num(v.cuota) || null); set("F27", t.quebranto || null); }
+    set("F28", t.saldo > 0 ? t.saldo : null);
+    set("D31", docsT("oc").length > 0); set("F31", linkDoc("oc"));
+    const recs = docsT("recibo"); set("D32", recs.length > 0);
+    if (recs.length) set("F32", Object.assign(linkDoc("recibo") || { text: "" }, { text: recs.map(r => "N° " + String(r.numero || "").padStart(4, "0")).join(" · ") }));
+    if (actualizar && sy.items.check) {
+      // conserva lo que se cargó a mano en el check (tildes, fechas, comentarios, valores)
+      try {
+        const vieja = new ExcelJS.Workbook(); await vieja.xlsx.load(await ATDrive.exportar(sy.items.check, ATDrive.XLSX));
+        const vw = vieja.worksheets[0];
+        for (let r = 4; r <= 33; r++) for (const c of ["A", "B", "C", "D", "F"]) {
+          const ov = vw.getCell(c + r).value, nc = ws.getCell(c + r);
+          if (ov === null || ov === undefined || ov === "") continue;
+          if (c === "D" || c === "A") { if (ov === true) nc.value = true; continue; }
+          if (nc.value === null || nc.value === undefined || nc.value === "") nc.value = ov;
+        }
+      } catch (e) { console.warn(e); }
     }
-    set("F29", t.saldo > 0 ? t.saldo : null);
-    set("E62", "DOMINIO: " + (o.unidad.dominio || "") + "   ·   " + nombreAuto(o.unidad));
-    const out = await wb.xlsx.writeBuffer();
-    const r = await ATDrive.subir(sy.folders.comercial, new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "CHECK " + ATDrive.nombreOp(o), ATDrive.SHEET);
+    const out = new Blob([await wb.xlsx.writeBuffer()], { type: ATDrive.XLSX });
+    if (actualizar && sy.items.check) { await ATDrive.reemplazar(sy.items.check, out); toast("Check actualizado"); return; }
+    const r = await ATDrive.subir(sy.folders.comercial, out, "CHECK " + ATDrive.nombreOp(o), ATDrive.SHEET);
     sy.items["check"] = r.id; await guardarSync(opId);
     toast("Check creado en la carpeta COMERCIAL");
   }
@@ -263,7 +293,7 @@
     const card = document.createElement("div"); card.className = "card"; card.style.borderTop = "3px solid #0f9f6e";
     card.innerHTML = `<h3>Google Drive <span class="sub">${sy.folders ? "COMERCIAL · LEGALES · GESTORIA" : "Sin carpeta todavía"}</span></h3><div class="drv">
       ${!base ? `<div class="note">Falta configurar la carpeta principal de Drive en <b>Ajustes</b>.</div>` :
-        sy.folders ? `<div class="row"><a class="btn sm" href="${esc(sy.folders.url)}" target="_blank" rel="noopener">Abrir carpeta</a><button class="btn sm ${pend ? "pri" : ""}" data-dsync>${pend ? `Guardar ${pend} pendiente${pend > 1 ? "s" : ""} en Drive` : "Al día ✓"}</button>${sy.items.check ? `<a class="btn sm" href="https://docs.google.com/spreadsheets/d/${esc(sy.items.check)}" target="_blank" rel="noopener">Check</a>` : `<button class="btn sm" data-dcheck>Crear check</button>`}</div>
+        sy.folders ? `<div class="row"><a class="btn sm" href="${esc(sy.folders.url)}" target="_blank" rel="noopener">Abrir carpeta</a><button class="btn sm ${pend ? "pri" : ""}" data-dsync>${pend ? `Guardar ${pend} pendiente${pend > 1 ? "s" : ""} en Drive` : "Al día ✓"}</button>${sy.items.check ? `<a class="btn sm" href="https://docs.google.com/spreadsheets/d/${esc(sy.items.check)}" target="_blank" rel="noopener">Abrir check</a><button class="btn sm" data-dcheck title="Vuelve a tomar los datos y archivos de la OP. Lo que tildaste o escribiste a mano en el check se conserva.">Actualizar check</button>` : `<button class="btn sm" data-dcheck>Crear check</button>`}</div>
           <div class="note">${esc(sy.folders.nombre || "")}</div>` :
         `<button class="btn sm pri" data-dcrear>Crear carpeta en Drive</button><div class="note">Crea año / mes / OP con COMERCIAL, LEGALES y GESTORIA, sube los archivos y arma el check.</div>`}</div>`;
     el.appendChild(card);
@@ -274,7 +304,7 @@
       try {
         if (b.hasAttribute("data-dcrear")) await crearDrive(opId, true);
         else if (b.hasAttribute("data-dsync")) await sincronizar(opId);
-        else if (b.hasAttribute("data-dcheck")) { await ATDrive.conectar(); await sincronizar(opId, true); await generarCheck(opId); renderOpSide(); }
+        else if (b.hasAttribute("data-dcheck")) { await ATDrive.conectar(); await sincronizar(opId, true); await enCola(opId, () => generarCheck(opId, true)); renderOpSide(); }
       } catch (err) { toast("Drive: " + err.message, 6000); b.disabled = false; b.textContent = old; }
     };
   };
