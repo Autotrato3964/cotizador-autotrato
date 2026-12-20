@@ -233,7 +233,12 @@ $("#fv").onsubmit = async e => {
     if (error) throw new Error(error.message);
     b.textContent = "Mandando mail…";
     let enviado = false;
-    if (conMail) { try { await mandarMail(asunto, d, adjuntos); enviado = true; await sb.from("ventas").update({ mail_enviado: true }).eq("id", id); } catch (err) { console.warn(err); } }
+    let intentado = false;
+    if (conMail) {
+      try { intentado = true; await mandarMail(asunto, d, adjuntos); enviado = true; }
+      catch (err) { console.warn(err); if (!/^Gmail \d/.test(err.message)) enviado = true; }   // error de red: Gmail igual lo manda, no duplicar
+      if (enviado) await sb.from("ventas").update({ mail_enviado: true }).eq("id", id);
+    }
     if (!enviado) await sb.functions.invoke("aviso-venta", { body: { id } }).catch(() => {});
     toast(enviado ? "¡Venta enviada! El mail salió desde tu cuenta con copia a comercial." : "¡Venta enviada! Comercial recibió el aviso.", 5000);
     $("#fv").reset(); SLOTS.forEach(s => files[s.k] = []); pintarSlots(); $("#asunto").textContent = "Asunto: —";

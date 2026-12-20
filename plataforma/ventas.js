@@ -140,7 +140,18 @@
 
   /* ---------- sincronización con Drive ---------- */
   const syncDoc = id => VT.sync[id] || { folders: null, items: {} };
-  async function leerSync(opId) { const s = await S.db.doc("drive/" + opId).get(); VT.sync[opId] = s.exists ? clone(s.data()) : { folders: null, items: {} }; return VT.sync[opId]; }
+  async function leerSync(opId) {
+    const s = await S.db.doc("drive/" + opId).get(); const d = s.exists ? clone(s.data()) : { folders: null, items: {} };
+    const cur = VT.sync[opId];
+    if (cur && !cur._cargando) { cur.folders = cur.folders || d.folders; cur.items = Object.assign({}, d.items, cur.items); return cur; }
+    VT.sync[opId] = d; return d;
+  }
+  const colas = {};
+  const enCola = (opId, fn) => (colas[opId] = (colas[opId] || Promise.resolve()).catch(() => {}).then(fn));
+  async function nombresEn(folder) {
+    const r = await ATDrive.api("files?fields=files(id,name)&pageSize=1000&includeItemsFromAllDrives=true&corpora=allDrives&q=" + encodeURIComponent(`'${folder}' in parents and trashed=false`));
+    const m = {}; (r.files || []).forEach(f => m[f.name] = f.id); return m;
+  }
   async function guardarSync(opId) { await S.db.doc("drive/" + opId).set(VT.sync[opId]); }
   const nombreFile = (f, i) => f.name;
 
@@ -153,27 +164,31 @@
     toast("Creando carpetas en Drive…");
     if (!sy.folders) { sy.folders = await ATDrive.estructuraOp(base, o); await guardarSync(opId); }
     await sincronizar(opId, true);
-    if (conCheck && !sy.items["check"]) await generarCheck(opId);
+    if (conCheck && !sy.items["check"]) await enCola(opId, () => sy.items["check"] ? null : generarCheck(opId));
     renderOpSide();
   }
-  async function sincronizar(opId, silencioso) {
+  function sincronizar(opId, silencioso) { return enCola(opId, () => sincronizarYa(opId, silencioso)); }
+  async function sincronizarYa(opId, silencioso) {
     await ATDrive.conectar();
     const sy = VT.sync[opId] || await leerSync(opId); if (!sy.folders) return 0;
     const o = opById(opId); let n = 0;
+    const ya = {}; for (const k of ["comercial", "legales", "gestoria"]) ya[k] = await nombresEn(sy.folders[k]);
     // archivos de la carpeta de la OP
     const files = S.curId === opId ? S.files : [];
     for (const f of files) {
       const k = "file:" + f._id; if (sy.items[k]) continue;
       try {
+        const sub = subcarpeta(f.cat);
+        if (ya[sub][f.name]) { sy.items[k] = ya[sub][f.name]; continue; }
         const blob = await (await fetch(await window.AT_fileUrlAsync(f))).blob();
-        const r = await ATDrive.subir(sy.folders[subcarpeta(f.cat)], blob, f.name);
+        const r = await ATDrive.subir(sy.folders[sub], blob, f.name); ya[sub][f.name] = r.id;
         sy.items[k] = r.id; n++;
       } catch (e) { console.warn(e); }
     }
     // documentos generados → LEGALES
     for (const d of docsDeOp(opId)) {
       const k = "doc:" + d._id; if (sy.items[k]) continue;
-      try { const blob = await pdfDeDoc(d); const r = await ATDrive.subir(sy.folders.legales, blob, nombreArchivo(d)); sy.items[k] = r.id; n++; } catch (e) { console.warn(e); }
+      try { const nm = nombreArchivo(d); if (ya.legales[nm]) { sy.items[k] = ya.legales[nm]; continue; } const blob = await pdfDeDoc(d); const r = await ATDrive.subir(sy.folders.legales, blob, nm); sy.items[k] = r.id; ya.legales[nm] = r.id; n++; } catch (e) { console.warn(e); }
     }
     await guardarSync(opId);
     if (!silencioso || n) toast(n ? `${n} archivo${n > 1 ? "s" : ""} guardado${n > 1 ? "s" : ""} en Drive` : "Drive ya estaba al día");
@@ -270,7 +285,7 @@
     const row = await subirBase.apply(this, arguments);
     const sy = VT.sync[row.opId];
     if (sy && sy.folders && ATDrive.conectado()) {
-      ATDrive.subir(sy.folders[subcarpeta(row.cat)], file, file.name).then(r => { sy.items["file:" + row._id] = r.id; return guardarSync(row.opId); }).then(() => { if (S.curId === row.opId) renderOpSide(); }).catch(() => {});
+      setTimeout(() => sincronizar(row.opId, true).catch(() => {}), 1200);
     }
     return row;
   };
