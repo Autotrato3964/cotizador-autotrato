@@ -374,6 +374,36 @@ function totales(op) {
   const efectivo = reserva + entrega + saldo;           // todo lo que el cliente paga en plata
   return { total, quebranto, sellado, selladoCalc, selladoManual, reserva, entrega, credito, usado, saldoCalc, saldo, manual, efectivo };
 }
+const MARCAS = { FIAT: ["TITANO","CRONOS","ARGO","STRADA","TORO","PULSE","FASTBACK","MOBI","500","UNO","PALIO","SIENA","FIORINO","DUCATO"], CHEVROLET: ["ONIX","TRACKER","S10","CRUZE","PRISMA","SPIN","MONTANA","EQUINOX","TRAILBLAZER","CLASSIC","CORSA","AGILE","CAMARO"], VOLKSWAGEN: ["AMAROK","GOL","POLO","VIRTUS","T-CROSS","TAOS","NIVUS","TERA","SAVEIRO","VENTO","SURAN","FOX","UP","TIGUAN","VOYAGE"], FORD: ["RANGER","ECOSPORT","KA","FOCUS","TERRITORY","MAVERICK","FIESTA","BRONCO","KUGA","TRANSIT"], TOYOTA: ["HILUX","COROLLA","YARIS","ETIOS","SW4","RAV4","CAMRY"], RENAULT: ["SANDERO","LOGAN","DUSTER","KWID","ALASKAN","OROCH","KANGOO","STEPWAY","CAPTUR","KOLEOS","CLIO","FLUENCE","KARDIAN","ARKANA"], PEUGEOT: ["208","2008","3008","PARTNER","408","308","207","5008","EXPERT"], CITROEN: ["C3","C4","BERLINGO","AIRCROSS","BASALT"], NISSAN: ["KICKS","FRONTIER","VERSA","SENTRA","MARCH","NOTE","X-TRAIL"], JEEP: ["RENEGADE","COMPASS","COMMANDER","WRANGLER","CHEROKEE"], RAM: ["RAMPAGE","1500","2500"], HONDA: ["CIVIC","HR-V","CR-V","FIT","CITY","WR-V"], HYUNDAI: ["TUCSON","CRETA","HB20","SANTA FE"], KIA: ["SPORTAGE","SELTOS","RIO","PICANTO","SORENTO"], CHERY: ["TIGGO"], BAIC: [], BYD: [], JAC: [], HAVAL: ["JOLION","H6"], SUZUKI: ["SWIFT","VITARA","JIMNY"], "MERCEDES-BENZ": ["SPRINTER"], BMW: [], AUDI: [], MITSUBISHI: ["L200","OUTLANDER"], DODGE: ["JOURNEY"], DS: [] };
+function marcaDe(txt) {
+  const t = " " + String(txt || "").toUpperCase().replace(/[^A-Z0-9-]+/g, " ") + " ";
+  for (const m of Object.keys(MARCAS)) if (t.includes(" " + m + " ") || (m === "MERCEDES-BENZ" && t.includes(" MERCEDES "))) return m;
+  for (const [m, l] of Object.entries(MARCAS)) if (l.some(x => t.includes(" " + x + " "))) return m;
+  return "";
+}
+const anioDe = txt => { const m = /\b(19[89]\d|20[0-4]\d)\b/.exec(String(txt || "")); return m ? m[1] : ""; };
+// completa lo que se puede deducir sin pisar lo cargado
+function completarOp(o0, pagos, files) {
+  const o = clone(o0); const v = o.valores = o.valores || {};
+  const u = o.unidad = o.unidad || {};
+  if (!clean(u.marca)) u.marca = marcaDe(u.modelo);
+  if (!clean(u.anio)) u.anio = anioDe(u.modelo) || (/0\s*KM/i.test((u.condicion || "") + " " + (u.modelo || "")) ? String(dparts(o.fecha)?.y || new Date().getFullYear()) : "");
+  if (o.tieneUsado) { const us = o.usado = o.usado || {}; if (!clean(us.marca)) us.marca = marcaDe(us.modelo); if (!clean(us.anio)) us.anio = anioDe(us.modelo); }
+  if (num(v.reserva) && !v.reservaFecha) {
+    const pr = (pagos || []).find(p => p.tipo === "Reserva");
+    const fr = (files || []).filter(f => f.cat === "Comprobante de reserva").map(f => String(f.creado || "").slice(0, 10)).sort()[0];
+    v.reservaFecha = (pr && pr.fecha) || fr || "";
+    if (pr && pr.medio) v.reservaMedio = { Transferencia: "TRANSFERENCIA", Efectivo: "EFECTIVO", Tarjeta: "CUPON DE TARJETA" }[pr.medio] || v.reservaMedio;
+  }
+  if (v.tieneCredito && !v.tasa) v.tasa = tasaDe(v.banco);
+  return o;
+}
+function restaDinero(o, pagos) {
+  const t = totales(o), reg = (pagos || []).filter(p => PAGO_PLATA.includes(p.tipo));
+  let pag = reg.reduce((a, p) => a + num(p.monto), 0);
+  if (t.reserva && !reg.some(p => p.tipo === "Reserva")) pag += t.reserva;
+  return t.efectivo - pag;
+}
 function modalidad(o) {
   const t = totales(o), din = t.efectivo > 0, cr = t.credito > 0, us = t.usado > 0;
   const k = cr && us ? "dinero_usado_credito" : cr ? "dinero_credito" : us ? "dinero_usado" : "contado";
@@ -788,7 +818,7 @@ function faltantes(o, tipo) {
   if (tipo === "recibo" || doc) need("cliente.dni", "DNI del cliente");
   if (doc) { need("cliente.direccion", "Domicilio del cliente"); need("cliente.localidad", "Localidad del cliente"); need("cliente.provincia", "Provincia del cliente"); }
   if (tipo === "oc") need("cliente.email", "Mail del cliente");
-  if (doc && o.tieneCotitular) { need("cotitular.nombre", "Nombre del co-titular"); need("cotitular.dni", "DNI del co-titular"); need("cotitular.direccion", "Domicilio del co-titular"); if (tipo === "oc") need("cotitular.email", "Mail del co-titular"); }
+  if (doc && o.tieneCotitular) { need("cotitular.nombre", "Nombre del co-titular"); need("cotitular.dni", "DNI del co-titular"); }
   if (doc || tipo.startsWith("caratula_v") || tipo === "check_venta") { need("unidad.marca", "Marca de la unidad"); need("unidad.modelo", "Modelo de la unidad"); }
   if (doc || tipo === "recibo" || tipo === "caratula_venta") need("unidad.anio", "Año de la unidad");
   if (tipo === "check_venta") need("unidad.color", "Color de la unidad");
@@ -797,7 +827,7 @@ function faltantes(o, tipo) {
   if (doc) {
     if (!num(v.precio)) f.push({ l: "Precio de la unidad (en Datos de la operación)" });
     if (num(v.reserva)) need("valores.reservaFecha", "Fecha de la reserva", "date");
-    if (v.tieneCredito) { need("valores.banco", "Banco del crédito"); if (tipo === "ac") { need("valores.cuotas", "Cantidad de cuotas"); if (!num(v.cuota)) f.push({ l: "Cuota promedio (en Datos de la operación)" }); } }
+    if (v.tieneCredito) { need("valores.banco", "Banco del crédito"); if (tipo === "ac") { need("valores.cuotas", "Cantidad de cuotas"); if (!num(v.cuota)) f.push({ l: "Cuota promedio del crédito", p: "valores.cuota", t: "money" }); } }
   }
   if (tipo === "check_toma" || tipo === "caratula_toma" || (doc && o.tieneUsado)) { need("usado.marca", "Marca del usado"); need("usado.modelo", "Modelo del usado"); need("usado.dominio", "Dominio del usado"); }
   if (doc && o.tieneUsado) { need("usado.anio", "Año del usado"); need("usado.color", "Color del usado"); need("usado.motor", "N° de motor del usado"); need("usado.chasis", "N° de chasis del usado"); }
@@ -1120,7 +1150,7 @@ async function emitirReciboPago(pid) {
   const concepto = { Reserva: "reserva", "Pago parcial": "parcial", "Cancelación": "total" }[p.tipo] || "otro";
   const au = nombreAuto(o.unidad), dom = o.unidad?.dominio ? ` dominio ${o.unidad.dominio}` : "";
   const texto = { reserva: `la reserva del vehículo ${au}${dom}`, parcial: `pago parcial del vehículo ${au}${dom}`, total: `la cancelación total del vehículo ${au}${dom}`, otro: p.detalle || `pago del vehículo ${au}${dom}` }[concepto];
-  const rec = { tipo: "recibo", opId: S.curId, opNum: o.num, cliente: clean(o.cliente.nombre), fecha: p.fecha, creado: new Date().toISOString(), por: S.uid || null, snap: clean0(o), extra: { monto: p.monto, medio, concepto, texto, ciudad: S.cfg.ciudadDocs, pagoId: pid } };
+  const rec = { tipo: "recibo", opId: S.curId, opNum: o.num, cliente: clean(o.cliente.nombre), fecha: p.fecha, creado: new Date().toISOString(), por: S.uid || null, snap: clean0(o), extra: { monto: p.monto, montoUsd: p.montoUsd || null, cotiz: p.cotiz || null, medio, concepto, texto, ciudad: S.cfg.ciudadDocs, pagoId: pid } };
   let err = null;
   try { rec.numero = await siguiente("recibo"); rec._id = await guardarDoc(rec); await guardarPagos(clone(S.pagos).map(x => x.id === pid ? Object.assign(x, { reciboDocId: rec._id }) : x)); }
   catch (e) { err = e; }
@@ -1221,12 +1251,14 @@ async function guardarDoc(rec) {
   throw last || new Error("error desconocido");
 }
 function pedirDoc(tipo) {
-  let o = opById(S.curId); if (!o) return;
+  const o0 = opById(S.curId); if (!o0) return;
+  let o = completarOp(o0, S.pagos, S.files);
+  const deducido = JSON.stringify(o) !== JSON.stringify(o0);
   const miss = faltantes(o, tipo);
   const t = totales(o);
   const editables = miss.filter(m => m.p), otros = miss.filter(m => !m.p);
   const warn = miss.length ? `<div class="warnbox"><b>Faltan datos</b>. Completalos acá y se guardan en la operación; si dejás alguno vacío, sale en blanco en el documento.${otros.length ? `<ul>${otros.map(m => `<li>${esc(m.l)}</li>`).join("")}</ul>` : ""}
-      ${editables.length ? `<div class="grid2" style="margin-top:8px">${editables.map(m => `<label class="f">${esc(m.l)}<input data-falta="${esc(m.p)}" type="${m.t || "text"}"></label>`).join("")}</div>` : ""}</div>` : `<div class="okbox">Datos completos para este documento.</div>`;
+      ${editables.length ? `<div class="grid2" style="margin-top:8px">${editables.map(m => `<label class="f">${esc(m.l)}<input data-falta="${esc(m.p)}" data-t="${m.t || ""}" type="${m.t === "date" ? "date" : "text"}" ${m.t === "money" ? 'inputmode="decimal" data-money' : ""}></label>`).join("")}</div>` : ""}</div>` : `<div class="okbox">Datos completos para este documento.</div>`;
   let body = "";
   if (tipo === "recibo") {
     const recs = S.docs.filter(d => d.tipo === "recibo" && d.opId === S.curId);
@@ -1248,6 +1280,9 @@ function pedirDoc(tipo) {
       <label class="f">Tipo de compra<input value="${esc(mod.n)}" disabled><span class="hint">Sale de los datos: reserva/efectivo, crédito y usado.</span></label>
       ${v.tieneCredito ? `<label class="f">Entidad (como figura en el ${tipo === "oc" ? "pagaré" : "acuerdo"})<input id="gEnt" value="${esc(v.bancoTexto || entidadTxt(o))}"></label>
       <label class="f">Tasa del crédito<select id="gTasa">${["Fija", "UVA"].map(x => `<option ${x === (v.tasa || tasaDe(v.banco)) ? "selected" : ""}>${x}</option>`).join("")}</select></label>` : ""}</div>
+      ${tipo === "oc" && restaDinero(o, S.pagos) > 1000 ? (() => { const sfv = v.saldoForma || {}; return `<div class="grid2"><label class="f">El resto en dinero (${esc(fmtMoney(restaDinero(o, S.pagos), o.moneda))}) se abona<select id="gSaldoModo"><option value="entrega">Contra entrega de la unidad</option><option value="fecha" ${sfv.modo === "fecha" ? "selected" : ""}>Antes de una fecha</option></select></label>
+        <label class="f">Fecha límite<input type="date" id="gSaldoF" value="${esc(sfv.fecha || "")}"></label>
+        <label class="f">Medio<select id="gSaldoM">${["TRANSFERENCIA", "EFECTIVO"].map(m => `<option ${m === (sfv.medio || "TRANSFERENCIA") ? "selected" : ""}>${m}</option>`).join("")}</select></label></div>`; })() : ""}
       <div class="note">Valor total: <b>${esc(fmtMoney(t.total + t.quebranto + t.sellado, o.moneda))}</b> (precio + gastos + quebranto + sellado).${tipo === "oc" && (t.credito || t.usado) ? ` Lleva ${t.credito && t.usado ? "2 pagarés (crédito y usado)" : "1 pagaré (" + (t.credito ? "crédito" : "usado") + ")"} al final.` : ""} Los pagos registrados en "Pagos del cliente" salen uno por uno.</div>`;
   } else {
     body = tipo.startsWith("caratula") ? `<div class="note">La lista de documentación sale vacía para completar a mano.</div><input type="hidden" id="gFecha" value="${todayISO()}">` : `<div class="grid2"><input type="hidden" id="gFecha" value="${todayISO()}">
@@ -1279,10 +1314,12 @@ function pedirDoc(tipo) {
     b.disabled = true; b.textContent = "Generando…";
     const cambios = [...document.querySelectorAll("[data-falta]")].filter(i => i.value.trim());
     const ent = $("#gEnt"), tasa = $("#gTasa");
-    if (cambios.length || (ent && ent.value.trim() !== (o.valores.bancoTexto || "")) || (tasa && tasa.value !== (o.valores.tasa || ""))) {
+    const sf = $("#gSaldoModo");
+    if (deducido || sf || cambios.length || (ent && ent.value.trim() !== (o.valores.bancoTexto || "")) || (tasa && tasa.value !== (o.valores.tasa || ""))) {
       try {
         const nb = clone(o); delete nb._id;
-        cambios.forEach(i => setPath(nb, i.dataset.falta, i.type === "date" ? i.value : i.value.trim().toUpperCase()));
+        cambios.forEach(i => setPath(nb, i.dataset.falta, i.dataset.t === "date" ? i.value : i.dataset.t === "money" ? parseMoney(i.value) : i.value.trim().toUpperCase()));
+        if (sf) nb.valores.saldoForma = { modo: sf.value, fecha: $("#gSaldoF").value, medio: $("#gSaldoM").value };
         if (ent) nb.valores.bancoTexto = ent.value.trim();
         if (tasa) nb.valores.tasa = tasa.value;
         nb._upd = new Date().toISOString(); nb._updBy = S.uid || null;
@@ -1330,7 +1367,8 @@ function bloques(d) {
   if (d.tipo === "recibo") {
     const u = o.unidad || {}, n = num(x.monto);
     const conc = { reserva: "RESERVA por unidad:", parcial: "PAGO PARCIAL por unidad:", total: "CANCELACIÓN por unidad:" }[x.concepto] || (x.texto || "");
-    const pal = (mon === "USD" ? "Dólares " : "Pesos ") + numLetras(n) + " con " + String(Math.round((n - Math.floor(n)) * 100)).padStart(2, "0") + "/100";
+    const usdR = num(x.montoUsd), nn = usdR || n;
+    const pal = (usdR || mon === "USD" ? "Dólares " : "Pesos ") + numLetras(nn) + " con " + String(Math.round((n - Math.floor(n)) * 100)).padStart(2, "0") + "/100";
     return { kind: "plain", blocks: [
       `<div class="recibo"><img class="rh" src="recibo-header.png" alt="">
         <div class="rn">Recibo N° ${String(d.numero || "").padStart(4, "0")} · OP ${esc(o.num)}</div>
@@ -1338,7 +1376,7 @@ function bloques(d) {
         <table class="rt2">
           <tr><td>Recibí del Sr/Sra</td><td><b>${esc(clean(c.nombre))}</b></td><td>DNI</td><td><b>${esc(clean(c.dni))}</b></td></tr>
           <tr><td colspan="4" style="height:8px"></td></tr>
-          <tr><td>La suma de:</td><td colspan="3"><b>${esc(fmtMoney(n, mon))}</b><div class="pal">${esc(pal.charAt(0).toUpperCase() + pal.slice(1))}</div></td></tr>
+          <tr><td>La suma de:</td><td colspan="3"><b>${usdR ? "USD " + esc(nf.format(usdR)) : esc(fmtMoney(n, mon))}</b>${usdR && x.cotiz ? ` <small>(cotización usd ${esc(fmtMoney(x.cotiz))} = ${esc(fmtMoney(n))})</small>` : ""}<div class="pal">${esc(pal.charAt(0).toUpperCase() + pal.slice(1))}</div></td></tr>
           <tr><td colspan="4" style="height:8px"></td></tr>
           <tr><td>En concepto de:</td><td colspan="3">${esc(conc)}</td></tr>
           <tr><td></td><td><b>${esc(nombreAuto(u))}</b></td><td>AÑO:</td><td><b>${esc(clean(u.anio))}</b></td></tr>
@@ -1383,7 +1421,8 @@ function bloques(d) {
         `<p><b><u>CLÁUSULA II acerca del efectivo a entregar:</u> La suma mencionada en la cláusula anterior será abonada de la siguiente manera:</b></p>`
       ];
       const items = lin.map(l => `<li>La suma de ${l.txt} en concepto de ${esc(l.conc)} fue abonada ${l.medio} el día ${fDia(l.fecha)}${cot(l)}.</li>`);
-      if (resta > 1000) items.push(`<li>La suma de ${$n(resta)} que abona contra entrega de la unidad.</li>`);
+      const sfv = v.saldoForma || {};
+      if (resta > 1000) items.push(sfv.modo === "fecha" && sfv.fecha ? `<li>La suma de ${$n(resta)} a abonar ${medioTxt(sfv.medio || "TRANSFERENCIA")} antes del día ${fDia(sfv.fecha)}.</li>` : `<li>La suma de ${$n(resta)} que abona contra entrega de la unidad.</li>`);
       if (t.credito) items.push(`<li>La suma de ${$n(t.credito)} a través de crédito prendario.</li>`);
       if (t.usado) items.push(`<li>Por el saldo restante se entrega un vehículo usado valuado en ${$n(t.usado)} monto pactado y aceptado por el cliente, vehículo usado, de su propiedad, ofrecido como propuesta de pago, que declara se encuentra en óptimas condiciones de uso y preservación y acepta que sea peritado, el cual arroja el resultado de la revisión del mismo, para su correcta toma y valoración final. El vehículo propuesto es el siguiente:</li>`);
       bl.push(`<ul class="lst">${items.join("")}</ul>`);
@@ -1392,7 +1431,7 @@ function bloques(d) {
         `<p>El cliente expresa tener conocimiento que la Empresa le solicitará la siguiente documentación para la aceptación del mismo y la cual debe ser gestionada por él con asistencia y colaboración de la empresa:</p>`,
         `<ul class="lst"><li><b>Formulario 08</b> firmado solo parte vendedora, el cual se firma ante escribano público o ante el registro del automotor, si es ante escribano público se debe certificar ante el colegio de escribanos, el cual ya fue firmado y entregado por la parte compradora a la empresa.</li><li><b>Formulario 12</b> (Verificación Policial) el cual se gestiona en el puesto de atención policial de cada Municipio, gestionado por el titular de la unidad.</li><li><b>Libre deuda de Rentas Provincial.</b></li><li><b>Libre deuda de tributación Municipal.</b></li><li><b>Certificado de dominio con Bloqueo</b> (se solicita en el registro del automotor solo por el titular de la unidad).</li><li><b>Título.</b></li><li><b>Tarjeta Verde y Azules que existieran.</b></li></ul>`,
         `<p>El formulario “08” se entrega el mismo día del peritaje mecánico, para la acreditación del dinero a la cuenta de pago del vehículo que está adquiriendo el cliente. Sin éste requisito no será viable el curso de la operación, dejando así la posibilidad a la empresa de la ejecución del pagaré por el valor de la unidad que el adquiriente ofrece como parte de pago.</p>`);
-      if (t.reserva && (t.credito || t.usado)) bl.push(`<p>El recibo de la reserva solo es válido como recibo de pago con el envío de comprobante adjuntado vía telefónica o mail a los datos brindados por la titular de la empresa.</p>`);
+      if (t.reserva && t.usado) bl.push(`<p>El recibo de la reserva solo es válido como recibo de pago con el envío de comprobante adjuntado vía telefónica o mail a los datos brindados por la titular de la empresa.</p>`);
       bl.push(`<p><b><u>CLÁUSULA III: acerca de arrepentimiento:</u></b> El cliente entiende que la reserva es definitiva y no reembolsable y que el pago realizado constituye una garantía de la prestación del servicio por parte del proveedor y se compromete a no solicitar el reembolso del mismo.</p>`);
       let n5 = "IV";
       if (t.credito || t.usado) {
@@ -1435,8 +1474,7 @@ function bloques(d) {
     if (t.credito) bl.push(`<p><b>Saldo:</b> El saldo de la operación en pesos dividido entre: ${credTxt}</p>`);
     if (t.efectivo > 0) {
       const partes = lin.map(l => `${l.txt} se abonaron el día ${fDia(l.fecha)} en concepto de ${esc(l.conc)}${l.conc === "reserva" ? " de la unidad" : ""}${cot(l)}`);
-      if (resta > 1000) partes.push(`${$n(resta)} se abonan contra entrega de la unidad`);
-      const efMostrar = resta > 1000 ? t.efectivo : (pagado || t.efectivo);
+      const efMostrar = resta > 1000 || !pagado ? t.efectivo : pagado;
       bl.push(`<p><b>Efectivo:</b> ${$n(efMostrar)}${partes.length ? ", de los cuales " + (partes.length > 1 ? partes.slice(0, -1).join("; ") + " y " + partes.at(-1) : partes[0]) : ""}.</p>`);
     }
     if (t.usado) bl.push(`<p>Por el saldo de la operación, el/la Sr/a. ${B(c.nombre)} entrega un vehículo usado de su propiedad, ofrecido como parte de pago, en óptimas condiciones de uso y preservación, valuado en ${P(t.usado).replace(/^./, m => m.toUpperCase())} (<b>${esc(fmtMoney(t.usado, mon))}</b>), monto pactado y aceptado por el cliente, y que estuvo sujeto a peritaje de revisión para su correcta toma y valoración.</p>`,
