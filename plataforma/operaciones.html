@@ -372,7 +372,7 @@ function totales(op) {
   const manual = v.saldoManual != null && v.saldoManual !== "";
   const saldo = manual ? num(v.saldoManual) : saldoCalc;
   const efectivo = reserva + entrega + saldo;           // todo lo que el cliente paga en plata
-  return { total, quebranto, sellado, selladoCalc, selladoManual, reserva, entrega, credito, usado, saldoCalc, saldo, manual, efectivo };
+  return { total, final: total + quebranto + sellado, quebranto, sellado, selladoCalc, selladoManual, reserva, entrega, credito, usado, saldoCalc, saldo, manual, efectivo };
 }
 const MARCAS = { FIAT: ["TITANO","CRONOS","ARGO","STRADA","TORO","PULSE","FASTBACK","MOBI","500","UNO","PALIO","SIENA","FIORINO","DUCATO"], CHEVROLET: ["ONIX","TRACKER","S10","CRUZE","PRISMA","SPIN","MONTANA","EQUINOX","TRAILBLAZER","CLASSIC","CORSA","AGILE","CAMARO"], VOLKSWAGEN: ["AMAROK","GOL","POLO","VIRTUS","T-CROSS","TAOS","NIVUS","TERA","SAVEIRO","VENTO","SURAN","FOX","UP","TIGUAN","VOYAGE"], FORD: ["RANGER","ECOSPORT","KA","FOCUS","TERRITORY","MAVERICK","FIESTA","BRONCO","KUGA","TRANSIT"], TOYOTA: ["HILUX","COROLLA","YARIS","ETIOS","SW4","RAV4","CAMRY"], RENAULT: ["SANDERO","LOGAN","DUSTER","KWID","ALASKAN","OROCH","KANGOO","STEPWAY","CAPTUR","KOLEOS","CLIO","FLUENCE","KARDIAN","ARKANA"], PEUGEOT: ["208","2008","3008","PARTNER","408","308","207","5008","EXPERT"], CITROEN: ["C3","C4","BERLINGO","AIRCROSS","BASALT"], NISSAN: ["KICKS","FRONTIER","VERSA","SENTRA","MARCH","NOTE","X-TRAIL"], JEEP: ["RENEGADE","COMPASS","COMMANDER","WRANGLER","CHEROKEE"], RAM: ["RAMPAGE","1500","2500"], HONDA: ["CIVIC","HR-V","CR-V","FIT","CITY","WR-V"], HYUNDAI: ["TUCSON","CRETA","HB20","SANTA FE"], KIA: ["SPORTAGE","SELTOS","RIO","PICANTO","SORENTO"], CHERY: ["TIGGO"], BAIC: [], BYD: [], JAC: [], HAVAL: ["JOLION","H6"], SUZUKI: ["SWIFT","VITARA","JIMNY"], "MERCEDES-BENZ": ["SPRINTER"], BMW: [], AUDI: [], MITSUBISHI: ["L200","OUTLANDER"], DODGE: ["JOURNEY"], DS: [] };
 const domDoc = d => /^(A\s*ASIGNAR|-+|S\/?D)$/i.test(clean(d)) ? "" : clean(d);
@@ -627,7 +627,7 @@ function renderOpsList() {
       <td><b>${esc(o.num)}</b>${o.importado ? ` <span class="chip m" title="Importada de la planilla ${esc(o.anioPlanilla || "")} · solo consulta">${esc(o.anioPlanilla || "hist.")}</span>` : ""}</td><td>${esc(fCorta(o.fecha))}</td><td>${esc(clean(o.cliente?.nombre))}</td>
       <td>${esc(nombreAuto(o.unidad))} <span class="chip m">${esc(o.unidad?.condicion || "")}</span>${o.tieneUsado ? ` <span class="chip a" title="Entrega usado">+ usado</span>` : ""}</td>
       <td>${esc(o.unidad?.dominio || "")}</td><td>${esc(o.vendedor || "")}</td><td>${esc(o.cliente?.localidad || "")}</td>
-      <td>${estadoChip(o.estado)}</td><td class="r">${t.total ? esc(fmtMoney(t.total, o.moneda)) : "—"}</td><td>${nd ? `<span class="chip m">${nd}</span>` : ""}</td></tr>`; }).join("")}
+      <td>${estadoChip(o.estado)}</td><td class="r">${t.final ? esc(fmtMoney(t.final, o.moneda)) : "—"}</td><td>${nd ? `<span class="chip m">${nd}</span>` : ""}</td></tr>`; }).join("")}
     </tbody></table></div></div>`;
   el.querySelector("tbody").onclick = e => { const tr = e.target.closest("tr[data-id]"); if (tr) openOp(tr.dataset.id); };
 }
@@ -775,11 +775,11 @@ function updSum(typing, typingSell) {
   const o = S.cur; const t = totales(o); const mon = o.moneda; const el = $("#sumbox"); if (!el) return;
   const sl = $("#selladoIn"), slh = $("#selladoHint");
   if (sl && !typingSell) sl.value = nf.format(t.sellado);
-  if (slh) slh.innerHTML = t.selladoManual ? `Cargado a mano. Calculado: ${esc(fmtMoney(t.selladoCalc, mon))} · <button type="button" class="lnk" data-auto>volver al cálculo</button>` : "Se calcula solo: cantidad de cuotas × cuota promedio × 1,2% + 21% de IVA. Podés modificarlo a mano.";
+  if (slh) slh.innerHTML = t.selladoManual ? `Cargado a mano. Calculado: ${esc(fmtMoney(t.selladoCalc, mon))} · <button type="button" class="lnk" data-auto>volver al cálculo</button>` : "Se calcula solo: cantidad de cuotas × cuota promedio × 1,2% (igual que el calculador). Podés modificarlo a mano.";
   const si = $("#saldoIn"), sh = $("#saldoHint");
   if (si && !typing) si.value = nf.format(t.saldo);
   if (sh) sh.innerHTML = t.manual ? `Cargado a mano. Calculado: ${esc(fmtMoney(t.saldoCalc, mon))} · <button type="button" class="lnk" data-auto>volver al cálculo</button>` : "Se calcula solo: total + quebranto + sellado − efectivo − crédito − reserva − usado. Podés modificarlo a mano.";
-  el.innerHTML = `<div class="big"><small>Valor total (con gastos)</small><b>${fmtMoney(t.total, mon)}</b></div>
+  el.innerHTML = `<div class="big"><small>Valor total final</small><b>${fmtMoney(t.final, mon)}</b><small style="text-transform:none;letter-spacing:0;font-weight:500">Precio + gastos ${fmtMoney(t.total, mon)}${t.quebranto || t.sellado ? " + quebranto y sellado" : ""} · es el que va en la OC</small></div>
     ${t.quebranto ? `<div><small>Quebranto</small><b>${fmtMoney(t.quebranto, mon)}</b></div>` : ""}
     ${t.sellado ? `<div><small>Sellado</small><b>${fmtMoney(t.sellado, mon)}</b></div>` : ""}
     ${t.credito ? `<div><small>Crédito</small><b>${fmtMoney(t.credito, mon)}</b></div>` : ""}
@@ -1630,7 +1630,7 @@ async function exportarExcel(btn) {
       "Co-titular": o.tieneCotitular ? ct.nombre : "", "DNI co-titular": o.tieneCotitular ? ct.dni : "", "Tel. co-titular": o.tieneCotitular ? ct.tel : "", "Mail co-titular": o.tieneCotitular ? ct.email : "", "Dirección co-titular": o.tieneCotitular ? ct.direccion : "",
       "0KM/Usado": u.condicion, "Marca": u.marca, "Modelo": u.modelo, "Año": u.anio, "Color": u.color, "Dominio": u.dominio, "Motor": u.motor, "Chasis": u.chasis, "Km": u.km, "Ubicación": u.ubicacion,
       "Entrega usado": si(o.tieneUsado), "Usado marca": o.tieneUsado ? us.marca : "", "Usado modelo": o.tieneUsado ? us.modelo : "", "Usado año": o.tieneUsado ? us.anio : "", "Usado color": o.tieneUsado ? us.color : "", "Usado dominio": o.tieneUsado ? us.dominio : "", "Usado motor": o.tieneUsado ? us.motor : "", "Usado chasis": o.tieneUsado ? us.chasis : "", "Usado km": o.tieneUsado ? us.km : "", "Valor toma usado": o.tieneUsado ? n(us.valor) : null,
-      "Precio": n(v.precio), "Gastos retiro": n(v.gastos), "Valor total": t.total, "Quebranto": t.quebranto || null, "Sellado": t.sellado || null,
+      "Precio": n(v.precio), "Gastos retiro": n(v.gastos), "Precio + gastos": t.total, "Valor total final": t.final, "Quebranto": t.quebranto || null, "Sellado": t.sellado || null,
       "Reserva": n(v.reserva), "Fecha reserva": fCorta(v.reservaFecha), "Medio reserva": v.reservaMedio, "Entrega efectivo": n(v.efectivo),
       "Crédito": v.tieneCredito ? n(v.credito) : null, "Banco": v.tieneCredito ? v.banco : "", "Cuotas": v.tieneCredito ? n(v.cuotas) : null, "Cuota promedio": v.tieneCredito ? n(v.cuota) : null,
       "Saldo pendiente": t.saldo, "Saldo cargado a mano": si(t.manual),
