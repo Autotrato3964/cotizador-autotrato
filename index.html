@@ -105,54 +105,56 @@
   @media(max-width:640px){.g2,.g3,.g4{grid-template-columns:1fr;}.s2,.s3{grid-column:span 1;}.cr-box{grid-template-columns:1fr;}}
 </style>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-window.handleGoogleLogin = function(response) {
-  try {
-    var parts = response.credential.split('.');
-    var payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-    var email = payload.email || '';
-    if (!email.toLowerCase().endsWith('@autotrato.com.ar')) {
-      var errEl = document.getElementById('login-error');
-      if (errEl) errEl.style.display = 'block';
-      return;
-    }
-    try { localStorage.setItem('autotrato_sesion', JSON.stringify({email: email, exp: Date.now() + 12*3600*1000})); } catch(_) {}
-    var screen = document.getElementById('login-screen');
-    if (screen) screen.style.display = 'none';
-  } catch(e) { console.error('Login error:', e); }
-};
-</script>
-<script src="https://accounts.google.com/gsi/client" async defer></script>
-<script>
-(function(){
-  // Sesión recordada 12 hs (evita volver a pedir login en el celu cada vez)
-  try {
-    var s = JSON.parse(localStorage.getItem('autotrato_sesion') || 'null');
-    if (s && s.exp > Date.now() && /@autotrato\.com\.ar$/i.test(s.email || '')) {
-      document.documentElement.classList.add('sesion-ok');
-    }
-  } catch(_) {}
-})();
-document.addEventListener('DOMContentLoaded', function(){
-  if (document.documentElement.classList.contains('sesion-ok')) {
-    var sc = document.getElementById('login-screen'); if (sc) sc.style.display = 'none';
-    return;
+// ===== Ingreso con código por mail (Supabase) =====
+const SB_URL='https://nfzzjnopnikelymeenwi.supabase.co';
+const SB_KEY='sb_publishable_QrPhChvlUoIibZ7ONd6Bvw_J5rJqumW';
+const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+let USUARIO=null;
+function lgMsg(t,err){const e=document.getElementById('login-error');e.textContent=t||'';e.style.display=t?'block':'none';e.style.color=err===false?'#2e7d32':'#e53e3e';}
+async function lgVerificar(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){document.getElementById('login-screen').style.display='flex';return;}
+  const {data,error}=await sb.from('usuarios').select('email,nombre,rol,modulos,activo').eq('email',session.user.email.toLowerCase()).maybeSingle();
+  if(error||!data||!data.activo||!(data.modulos||[]).includes('calculador')){
+    await sb.auth.signOut();document.getElementById('login-screen').style.display='flex';
+    lgPaso(1);lgMsg('Tu usuario no tiene acceso al cotizador. Pedí acceso a administración.');return;
   }
-  // Google no permite iniciar sesión desde navegadores internos (WhatsApp, Instagram, Facebook, Gmail, etc.)
-  var ua = navigator.userAgent || '';
-  if (/WhatsApp|Instagram|FBAN|FBAV|FB_IAB|Line\/|GSA\/|; wv\)|Twitter|TikTok/i.test(ua)) {
-    var m = document.getElementById('login-inapp'); if (m) m.style.display = 'block';
-  }
-  // Botón de Google al ancho de la pantalla
-  var b = document.querySelector('.g_id_signin');
-  if (b) b.setAttribute('data-width', String(Math.min(300, Math.max(200, window.innerWidth - 80))));
-});
+  USUARIO=data;document.getElementById('login-screen').style.display='none';
+  const u=document.getElementById('user-chip');if(u){u.textContent=data.nombre+' · Salir';u.style.display='inline-flex';}
+}
+function lgPaso(n){document.getElementById('lg-p1').style.display=n===1?'block':'none';document.getElementById('lg-p2').style.display=n===2?'block':'none';}
+async function lgEnviar(ev){
+  ev&&ev.preventDefault();
+  const email=document.getElementById('lg-email').value.trim().toLowerCase();
+  if(!/@autotrato\.com\.ar$/.test(email)){lgMsg('Usá tu mail @autotrato.com.ar');return;}
+  const b=document.getElementById('lg-b1');b.disabled=true;b.textContent='Enviando…';lgMsg('');
+  const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+location.pathname}});
+  b.disabled=false;b.textContent='Enviarme el código';
+  if(error){lgMsg(/habilitado|Database error/i.test(error.message)?'Ese mail no está habilitado.':(/rate|seconds/i.test(error.message)?'Esperá un minuto antes de pedir otro código.':'No se pudo enviar: '+error.message));return;}
+  document.getElementById('lg-email-txt').textContent=email;lgPaso(2);lgMsg('');
+  setTimeout(()=>document.getElementById('lg-code').focus(),50);
+}
+async function lgCodigo(ev){
+  ev&&ev.preventDefault();
+  const email=document.getElementById('lg-email').value.trim().toLowerCase();
+  const token=document.getElementById('lg-code').value.replace(/\D/g,'');
+  if(token.length<6){lgMsg('Ingresá el código que te llegó por mail');return;}
+  const b=document.getElementById('lg-b2');b.disabled=true;b.textContent='Verificando…';
+  const {error}=await sb.auth.verifyOtp({email,token,type:'email'});
+  b.disabled=false;b.textContent='Ingresar';
+  if(error){lgMsg('Código incorrecto o vencido. Pedí uno nuevo.');return;}
+  lgVerificar();
+}
+async function lgSalir(){if(!confirm('¿Cerrar sesión?'))return;await sb.auth.signOut();location.reload();}
+sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_IN'&&!USUARIO)setTimeout(lgVerificar,0);});
+document.addEventListener('DOMContentLoaded',lgVerificar);
 </script>
-<style>.sesion-ok #login-screen{display:none!important;}</style>
 </head>
 <body>
 <style>
-#login-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;min-height:100dvh;overflow-y:auto;background:#f8f9fc;position:fixed;top:0;left:0;width:100%;z-index:9999;}
+#login-screen{display:none;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;min-height:100dvh;overflow-y:auto;background:#f8f9fc;position:fixed;top:0;left:0;width:100%;z-index:9999;}
 #login-box{background:#fff;border-radius:16px;box-shadow:0 4px 32px rgba(233,30,140,0.12);padding:48px 40px;text-align:center;max-width:380px;width:90%;}
 #login-logo{font-size:28px;font-weight:900;color:#e91e8c;margin-bottom:4px;}
 #login-logo span{color:#1a1a2e;}
@@ -169,24 +171,22 @@ document.addEventListener('DOMContentLoaded', function(){
     <div id="login-logo">Auto<span>Trato</span></div>
     <div id="login-sub">Cotizador de Operaciones</div>
     <div id="login-title">Acceso restringido</div>
-    <div id="login-desc">Ingresá con tu cuenta corporativa <strong>@autotrato.com.ar</strong></div>
-    <div id="g-btn-wrap">
-      <div id="g_id_onload"
-           data-client_id="880211635867-6emvkt52j9n2k2qfkedqmkfg6obqissm.apps.googleusercontent.com"
-           data-callback="handleGoogleLogin"
-           data-auto_prompt="false">
-      </div>
-      <div class="g_id_signin"
-           data-type="standard"
-           data-size="large"
-           data-theme="outline"
-           data-text="signin_with"
-           data-shape="rectangular"
-           data-logo_alignment="left">
-      </div>
+    <div id="login-desc">Ingresá con tu mail corporativo <strong>@autotrato.com.ar</strong>. Te llega un código para entrar.</div>
+    <div id="lg-p1">
+      <form onsubmit="lgEnviar(event)">
+        <input id="lg-email" type="email" inputmode="email" autocomplete="email" placeholder="tumail@autotrato.com.ar" style="width:100%;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:15px;margin-bottom:12px;">
+        <button id="lg-b1" type="submit" style="width:100%;padding:12px;border:0;border-radius:10px;background:#e91e8c;color:#fff;font-weight:700;font-size:15px;">Enviarme el código</button>
+      </form>
     </div>
-    <div id="login-error">Solo se permite acceso con cuentas @autotrato.com.ar</div>
-    <div id="login-inapp">📱 Estás abriendo el cotizador desde una app (WhatsApp, Instagram…). Google no deja iniciar sesión ahí.<br><b>Tocá ⋮ o ••• y elegí "Abrir en Chrome" o "Abrir en Safari".</b></div>
+    <div id="lg-p2" style="display:none">
+      <div style="font-size:13px;color:#64748b;margin-bottom:12px;">Te mandamos un código a <b id="lg-email-txt"></b>. Revisá también spam.</div>
+      <form onsubmit="lgCodigo(event)">
+        <input id="lg-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Código" style="width:100%;padding:12px 14px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:22px;letter-spacing:6px;text-align:center;margin-bottom:12px;">
+        <button id="lg-b2" type="submit" style="width:100%;padding:12px;border:0;border-radius:10px;background:#e91e8c;color:#fff;font-weight:700;font-size:15px;">Ingresar</button>
+      </form>
+      <a href="#" onclick="lgPaso(1);lgMsg('');return false;" style="display:inline-block;margin-top:12px;font-size:12px;color:#e91e8c;">Usar otro mail o reenviar código</a>
+    </div>
+    <div id="login-error"></div>
   </div>
 </div>
 
@@ -196,6 +196,7 @@ document.addEventListener('DOMContentLoaded', function(){
       </div>
   <div class="header-sub">Cotizador de Operaciones</div>
   <div class="header-date" id="fecha-hoy"></div>
+  <button id="user-chip" onclick="lgSalir()" style="display:none;margin-left:10px;border:1px solid #e2e8f0;background:#fff;border-radius:999px;padding:5px 12px;font-size:12px;color:#64748b;cursor:pointer;"></button>
 </div>
 
 <div class="container">
