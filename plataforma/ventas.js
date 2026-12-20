@@ -18,7 +18,7 @@
   const GESTORIA = ["Registro / recibos de registro", "Informe de dominio", "Multas / infracciones", "Título", "Seguro", "Otro de gestoría"];
   const SCORING = "Scoring bienvenida (llamada)";
   ["Servicio a nombre del titular", "Título del usado", "Cédula del usado", "Fotos del usado", SCORING, ...GESTORIA].forEach(c => { if (!FILE_CATS.includes(c)) FILE_CATS.splice(FILE_CATS.length - 1, 0, c); });
-  const LEGALES = ["Oferta de compra firmada", "Acuerdo de conformidad firmado", "Boleto de compraventa"];
+  const LEGALES = ["Oferta de compra firmada", "Acuerdo de conformidad firmado", "Boleto de compraventa", "Carpeta de entrega"];
   /* audios de la llamada de scoring */
   Object.assign(OK_TYPES, { "audio/mpeg": "MP3", "audio/mp4": "M4A", "audio/x-m4a": "M4A", "audio/aac": "AAC", "audio/ogg": "OGG", "audio/opus": "OPUS", "audio/wav": "WAV", "audio/x-wav": "WAV", "audio/webm": "WEBM", "audio/amr": "AMR" });
   const elegirBase = window.elegirArchivo;

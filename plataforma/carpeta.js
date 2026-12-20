@@ -1,0 +1,152 @@
+/* Carpeta de entrega + datos faltantes de la operación */
+(function () {
+  const FAQS = { contado: "Contado", galicia: "Galicia", icbc: "ICBC", nacion: "Nación", santander: "Santander", supervielle: "Supervielle", prendo: "Prendo", credicuotas: "Credicuotas", fca: "FCA (Fiat)" };
+  const sinAc = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+
+  function faqSugerida(o) {
+    const v = o.valores || {};
+    if (!v.tieneCredito || !num(v.credito)) return { k: "contado" };
+    const b = sinAc((v.banco || "") + " " + (v.bancoTexto || ""));
+    if (b.includes("FINSZO")) return { k: "", elegir: ["galicia", "icbc"], nota: "Crédito por FINSZO: elegí si es Galicia o ICBC." };
+    for (const k of ["galicia", "icbc", "nacion", "santander", "supervielle", "prendo", "credicuotas"]) if (b.includes(k.toUpperCase())) return { k };
+    const fiat = /FIAT/.test(sinAc((o.unidad.marca || "") + " " + (o.unidad.modelo || "")));
+    if (b.includes("FCA") || (b.includes("FABRICA") && fiat)) return { k: "fca" };
+    if (b.includes("FABRICA")) return { k: "", nota: "Crédito de fábrica de otra marca: todavía no hay preguntas frecuentes para esa financiera." };
+    return { k: "", nota: "No hay preguntas frecuentes cargadas para esta entidad." };
+  }
+
+  // todo lo que falta para los documentos de la operación (sin repetir)
+  function faltaTodo(o) {
+    const tipos = ["oc", "ac", "check_venta", "caratula_venta"].concat(o.tieneUsado ? ["check_toma", "caratula_toma"] : []);
+    const vistos = new Set(), out = [];
+    tipos.forEach(t => faltantes(o, t).forEach(m => { const k = m.p || m.l; if (!vistos.has(k)) { vistos.add(k); out.push(m); } }));
+    return out;
+  }
+  const inputsFalta = l => l.filter(m => m.p).map(m => `<label class="f">${esc(m.l)}<input data-falta="${esc(m.p)}" data-t="${m.t || ""}" type="${m.t === "date" ? "date" : "text"}" ${m.t === "money" ? 'inputmode="decimal" data-money' : ""}></label>`).join("");
+  async function guardarCompletado(o, extra) {
+    const nb = clone(o); delete nb._id;
+    document.querySelectorAll("[data-falta]").forEach(i => { if (!i.value.trim()) return; setPath(nb, i.dataset.falta, i.dataset.t === "date" ? i.value : i.dataset.t === "money" ? parseMoney(i.value) : i.value.trim().toUpperCase()); });
+    if (extra) extra(nb);
+    nb._upd = new Date().toISOString(); nb._updBy = S.uid || null;
+    await S.db.doc("ops/" + S.curId).set(nb);
+    const r = Object.assign(nb, { _id: S.curId });
+    if (!S.dirty) S.cur = clone(r);
+    return r;
+  }
+
+  function modalFaltan() {
+    const o = completarOp(opById(S.curId), S.pagos, S.files);
+    const l = faltaTodo(o), otros = l.filter(m => !m.p);
+    modal(`<div class="dlg"><div class="dh"><b>Datos que faltan · OP ${esc(o.num)}</b><button class="x" data-close>×</button></div>
+      <div class="db"><div class="note" style="margin-bottom:8px">Son los datos que necesitan la oferta, el acuerdo, los checks y las carátulas. Lo que ya se puede deducir (marca, año, fecha de reserva, tasa) se completa solo.</div>
+      ${otros.length ? `<div class="warnbox"><ul>${otros.map(m => `<li>${esc(m.l)}</li>`).join("")}</ul></div>` : ""}
+      <div class="grid2">${inputsFalta(l)}</div></div>
+      <div class="df"><button class="btn" data-close>Cancelar</button><button class="btn pri" id="fzOk">Guardar</button></div></div>`);
+    $("#fzOk").onclick = async e => {
+      e.target.disabled = true;
+      try { await guardarCompletado(o); closeModal(); toast("Datos guardados"); renderOp(); }
+      catch (err) { e.target.disabled = false; toast("No se pudo guardar: " + (err && (err.code || err.message))); }
+    };
+  }
+
+  /* ---------- carpeta de entrega ---------- */
+  const PARTES = [
+    ["caratula_venta", "Carátula de venta"], ["ac", "Acuerdo de conformidad"], ["check_venta", "Check de entrega"],
+    ["garantia", "Garantía de usados (la completa y firma el cliente)"], ["faq", "Preguntas frecuentes"],
+    ["caratula_toma", "Carátula de toma"], ["check_toma", "Check de toma"]
+  ];
+  let pdfLibP = null;
+  const cargarPdfLib = () => pdfLibP || (pdfLibP = window.PDFLib ? Promise.resolve() : new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"; s.onload = ok; s.onerror = () => { pdfLibP = null; mal(new Error("No cargó el armador de PDF")); }; document.head.appendChild(s); }));
+
+  function modalCarpeta() {
+    const o = completarOp(opById(S.curId), S.pagos, S.files), mod = modalidad(o), fq = faqSugerida(o);
+    const usadoVendido = /USADO/i.test(o.unidad.condicion || "");
+    const def = { caratula_venta: 1, ac: 1, check_venta: 1, garantia: usadoVendido, faq: 1, caratula_toma: o.tieneUsado, check_toma: o.tieneUsado };
+    const l = faltaTodo(o), otros = l.filter(m => !m.p);
+    const v = o.valores;
+    modal(`<div class="dlg wide"><div class="dh"><b>Carpeta de entrega · OP ${esc(o.num)} · ${esc(clean(o.cliente.nombre))}</b><button class="x" data-close>×</button></div>
+      <div class="db">
+        <div class="grid2">
+          <label class="f">Tipo de compra<input value="${esc(mod.n)}" disabled></label>
+          <label class="f">Lugar de entrega<input id="ceLugar" value="${esc(o.cliente.localidad || "")}"></label>
+          <label class="f">Preguntas frecuentes<select id="ceFaq"><option value="">Sin preguntas frecuentes</option>${Object.entries(FAQS).map(([k, n]) => `<option value="${k}" ${k === fq.k ? "selected" : ""}>${n}</option>`).join("")}</select>${fq.nota ? `<span class="hint" style="color:#b45309">${esc(fq.nota)}</span>` : ""}</label>
+          ${v.tieneCredito ? `<label class="f">Entidad (como figura en el acuerdo)<input id="gEnt" value="${esc(v.bancoTexto || entidadTxt(o))}"></label>` : ""}
+        </div>
+        <div class="card" style="margin:10px 0;padding:10px 14px"><b style="font-size:13px">Qué lleva, en este orden</b>
+          <div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${PARTES.map(([k, n]) => `<label class="toggle"><input type="checkbox" data-parte="${k}" ${def[k] ? "checked" : ""} ${(k.endsWith("toma") && !o.tieneUsado) ? "disabled" : ""}> ${esc(n)}</label>`).join("")}</div></div>
+        ${l.length ? `<div class="warnbox"><b>Faltan datos.</b> Completalos acá y se guardan en la operación; lo que quede vacío sale en blanco.${otros.length ? `<ul>${otros.map(m => `<li>${esc(m.l)}</li>`).join("")}</ul>` : ""}<div class="grid2" style="margin-top:8px">${inputsFalta(l)}</div></div>` : `<div class="okbox">Datos completos.</div>`}
+        <div class="note">Los documentos quedan también en el historial de la OP, y el PDF completo se guarda en la carpeta de la OP (Drive → LEGALES si está conectada).</div>
+      </div>
+      <div class="df"><button class="btn" data-close>Cancelar</button><button class="btn pri" id="ceOk">Armar carpeta de entrega</button></div></div>`);
+    $("#ceOk").onclick = e => armar(e.target, o);
+  }
+
+  async function armar(btn, o0) {
+    if (!window.html2canvas) { toast("No cargó el generador de PDF. Recargá la página."); return; }
+    const partes = [...document.querySelectorAll("[data-parte]")].filter(i => i.checked && !i.disabled).map(i => i.dataset.parte);
+    if (!partes.length) { toast("Elegí al menos un documento"); return; }
+    const faq = $("#ceFaq").value, lugar = $("#ceLugar").value.trim(), ent = $("#gEnt");
+    btn.disabled = true; btn.textContent = "Guardando datos…";
+    let o;
+    try { o = await guardarCompletado(o0, nb => { if (ent) nb.valores.bancoTexto = ent.value.trim(); if (nb.valores.tieneCredito && !nb.valores.tasa) nb.valores.tasa = tasaDe(nb.valores.banco); }); }
+    catch (e) { btn.disabled = false; btn.textContent = "Armar carpeta de entrega"; toast("No se pudieron guardar los datos: " + (e && (e.code || e.message))); return; }
+    try {
+      btn.textContent = "Armando PDF…";
+      await cargarPdfLib();
+      const { PDFDocument } = PDFLib;
+      const out = await PDFDocument.create();
+      const stage = $("#stage"); await document.fonts?.ready;
+      const hoy = todayISO(), snap = clean0(o);
+      for (const k of partes) {
+        if (k === "garantia" || k === "faq") {
+          const f = k === "garantia" ? "garantia-usados" : faq; if (!f) continue;
+          const src = await PDFDocument.load(await (await fetch("faq/" + f + ".pdf")).arrayBuffer());
+          (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
+          continue;
+        }
+        const extra = k === "ac" ? { pagos: clone(S.pagos || []) } : k.startsWith("check") ? { lugar, resp: S.cfg.responsable } : {};
+        const rec = { tipo: k, opId: S.curId, opNum: o.num, cliente: clean(o.cliente.nombre), fecha: hoy, creado: new Date().toISOString(), por: S.uid || null, snap, extra, carpeta: true };
+        try { rec._id = await guardarDoc(rec); } catch (e) { console.warn("[carpeta] no se guardó en historial", e); }
+        for (const pg of armarHojas(rec, stage)) {
+          const cv = await html2canvas(pg, { scale: 1.7, backgroundColor: "#ffffff", logging: false, useCORS: true });
+          const jpg = await out.embedJpg(await (await fetch(cv.toDataURL("image/jpeg", 0.85))).arrayBuffer());
+          out.addPage([595.28, 841.89]).drawImage(jpg, { x: 0, y: 0, width: 595.28, height: 841.89 });
+        }
+      }
+      stage.innerHTML = "";
+      const bytes = await out.save();
+      const nombre = `CARPETA DE ENTREGA - OP ${o.num} ${clean(o.cliente.nombre).toUpperCase()}.pdf`.replace(/[\\/:*?"<>|]/g, "");
+      const file = new File([bytes], nombre, { type: "application/pdf" });
+      // descarga
+      const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+      // carpeta de la OP (y Drive → LEGALES)
+      btn.textContent = "Guardando en la carpeta…";
+      try { await subirArchivo(file, { cat: "Carpeta de entrega" }); } catch (e) { toast("El PDF se descargó, pero no se pudo guardar en la carpeta: " + (e.message || e), 6000); }
+      closeModal(); toast("Carpeta de entrega lista");
+      if (window.ATDrive && ATDrive.conectado && ATDrive.conectado() && window.ATsincronizar) { try { await window.ATsincronizar(S.curId, true); } catch (e) { console.warn(e); } }
+      renderOp();
+    } catch (e) {
+      console.error(e); toast("Error al armar la carpeta: " + (e && e.message), 6000);
+      btn.disabled = false; btn.textContent = "Armar carpeta de entrega";
+    }
+  }
+
+  if (!FILE_CATS.includes("Carpeta de entrega")) FILE_CATS.splice(FILE_CATS.length - 1, 0, "Carpeta de entrega");
+  window.ATcarpeta = { modalCarpeta, modalFaltan, faqSugerida, faltaTodo };
+
+  const base = window.renderOpSide;
+  window.renderOpSide = function () {
+    base.apply(this, arguments);
+    const el = $("#opSide"); if (!el || !S.cur || !S.curId) return;
+    const o = completarOp(S.cur, S.pagos, S.files), l = faltaTodo(o);
+    const card = document.createElement("div");
+    card.className = "card"; card.style.borderTop = "3px solid " + (l.length ? "#f59e0b" : "#16a34a");
+    card.innerHTML = `<h3>Carpeta de entrega <span class="sub">${esc(modalidad(o).n)}</span></h3>
+      <div style="padding:10px 14px;display:flex;flex-direction:column;gap:8px">
+        ${l.length ? `<div class="note"><b style="color:#b45309">Faltan ${l.length} dato${l.length > 1 ? "s" : ""}</b> para los documentos: ${esc(l.slice(0, 4).map(m => m.l.toLowerCase()).join(", "))}${l.length > 4 ? "…" : ""}</div><button class="btn sm" id="ceFalta">Completar datos</button>` : `<div class="note" style="color:#15803d">Datos completos para los documentos.</div>`}
+        <button class="btn pri" id="ceArmar">Armar carpeta de entrega (PDF)</button></div>`;
+    el.prepend(card);
+    const f = card.querySelector("#ceFalta"); if (f) f.onclick = modalFaltan;
+    card.querySelector("#ceArmar").onclick = modalCarpeta;
+  };
+})();
