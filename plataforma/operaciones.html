@@ -375,6 +375,7 @@ function totales(op) {
   return { total, quebranto, sellado, selladoCalc, selladoManual, reserva, entrega, credito, usado, saldoCalc, saldo, manual, efectivo };
 }
 const MARCAS = { FIAT: ["TITANO","CRONOS","ARGO","STRADA","TORO","PULSE","FASTBACK","MOBI","500","UNO","PALIO","SIENA","FIORINO","DUCATO"], CHEVROLET: ["ONIX","TRACKER","S10","CRUZE","PRISMA","SPIN","MONTANA","EQUINOX","TRAILBLAZER","CLASSIC","CORSA","AGILE","CAMARO"], VOLKSWAGEN: ["AMAROK","GOL","POLO","VIRTUS","T-CROSS","TAOS","NIVUS","TERA","SAVEIRO","VENTO","SURAN","FOX","UP","TIGUAN","VOYAGE"], FORD: ["RANGER","ECOSPORT","KA","FOCUS","TERRITORY","MAVERICK","FIESTA","BRONCO","KUGA","TRANSIT"], TOYOTA: ["HILUX","COROLLA","YARIS","ETIOS","SW4","RAV4","CAMRY"], RENAULT: ["SANDERO","LOGAN","DUSTER","KWID","ALASKAN","OROCH","KANGOO","STEPWAY","CAPTUR","KOLEOS","CLIO","FLUENCE","KARDIAN","ARKANA"], PEUGEOT: ["208","2008","3008","PARTNER","408","308","207","5008","EXPERT"], CITROEN: ["C3","C4","BERLINGO","AIRCROSS","BASALT"], NISSAN: ["KICKS","FRONTIER","VERSA","SENTRA","MARCH","NOTE","X-TRAIL"], JEEP: ["RENEGADE","COMPASS","COMMANDER","WRANGLER","CHEROKEE"], RAM: ["RAMPAGE","1500","2500"], HONDA: ["CIVIC","HR-V","CR-V","FIT","CITY","WR-V"], HYUNDAI: ["TUCSON","CRETA","HB20","SANTA FE"], KIA: ["SPORTAGE","SELTOS","RIO","PICANTO","SORENTO"], CHERY: ["TIGGO"], BAIC: [], BYD: [], JAC: [], HAVAL: ["JOLION","H6"], SUZUKI: ["SWIFT","VITARA","JIMNY"], "MERCEDES-BENZ": ["SPRINTER"], BMW: [], AUDI: [], MITSUBISHI: ["L200","OUTLANDER"], DODGE: ["JOURNEY"], DS: [] };
+const domDoc = d => /^(A\s*ASIGNAR|-+|S\/?D)$/i.test(clean(d)) ? "" : clean(d);
 function marcaDe(txt) {
   const t = " " + String(txt || "").toUpperCase().replace(/[^A-Z0-9-]+/g, " ") + " ";
   for (const m of Object.keys(MARCAS)) if (t.includes(" " + m + " ") || (m === "MERCEDES-BENZ" && t.includes(" MERCEDES "))) return m;
@@ -1413,7 +1414,7 @@ function bloques(d) {
       const bl = [
         `<p class="rt">Argentina, ${fechaLetras.larga}</p>`,
         `<p>En el día de la fecha, ${personas}, ${ct ? "quienes realizan" : "quien realiza"} la siguiente <b>oferta de compra</b> por un vehículo en las condiciones vistas:</p>`,
-        auto([["Dominio", u.dominio], ["Marca", u.marca], ["Modelo", u.modelo], ["Año", u.anio]].concat(clean(u.chasis) ? [["N° de chasis", u.chasis]] : [])),
+        auto([["Dominio", domDoc(u.dominio)], ["Marca", u.marca], ["Modelo", u.modelo], ["Año", u.anio]].concat(clean(u.chasis) ? [["N° de chasis", u.chasis]] : [])),
         `<p>Aceptando y acordando las siguientes condiciones comerciales que detallamos a continuación:</p>`,
         `<p><b>Valor total de vehículo: ${esc(fmtMoney(TOT, mon))} - ${P(TOT).replace(/^./, m => m.toUpperCase())} (Gastos de retiro incluidos.-)</b></p>`,
         `<p>La presente operación se regirá con las siguientes cláusulas, que ambas partes declaran conocer y aceptar:</p>`,
@@ -1462,7 +1463,7 @@ function bloques(d) {
       `<p>A los ______ días del mes de ${fechaLetras.mes} de ${fechaLetras.y}, ${personas}, por derecho propio, en adelante el comprador, y Autotrato S.A.S. CUIT N° ${AT.cuit}, con domicilio fiscal en ${AT.dom}, en adelante la vendedora manifiestan expresamente:</p>`,
       `<p><b>PRIMERO:</b> En virtud de Boleto de compraventa suscrito entre ambas partes, la vendedora entrega en este acto al comprador en perfecto estado de uso y condiciones de funcionamiento conforme al anexo B en la planilla de “registro de entrega y recepción de vehículo” con el peritaje correspondiente:</p>`,
       `<p style="margin-bottom:2px"><b>✔ <u>Unidad</u></b></p>`,
-      `<div class="kvl b">${[["Dominio", u.dominio], ["Marca", u.marca], ["Modelo", u.modelo], ["Año", u.anio], ["N° de Motor", u.motor], ["N° de Chasis", u.chasis]].map(([k, val]) => `<div>${k}: ${esc(clean(val)) || (k === "Dominio" ? "-" : "")}</div>`).join("")}</div>`,
+      `<div class="kvl b">${[["Dominio", domDoc(u.dominio)], ["Marca", u.marca], ["Modelo", u.modelo], ["Año", u.anio], ["N° de Motor", u.motor], ["N° de Chasis", u.chasis]].map(([k, val]) => `<div>${k}: ${esc(clean(val)) || (k === "Dominio" ? "-" : "")}</div>`).join("")}</div>`,
       `<p style="margin-bottom:2px"><b>✔ <u>Documentación</u></b></p>`,
       `<table class="g doct">${["Título digital", "Constancia de Asignación de Título Digital (C.A.T)", "Tarjeta Verde", "Certificado de garantía"].map(i => `<tr><td>${i}</td><td></td></tr>`).join("")}</table>`,
       `<p style="margin-bottom:2px">Conforme fue manifestado:</p>`,
@@ -1489,11 +1490,11 @@ function bloques(d) {
     const toma = d.tipo === "caratula_toma", u = toma ? (o.usado || {}) : (o.unidad || {});
     const items = ["CAT (constancia de asignac título)","TÍTULO","CONSTANCIA DE DOCUMENTACIÓN DOMINIAL A","CONSTANCIA DE INSCRIPCIÓN AUTOM","TARJETA VERDE","SEGURO PROVISORIO - DEFINITIVO","AUTORIZACIÓN RETIRO","ORDEN DE SALIDA (CHECK UNIDAD)","FACTURA","GARANTÍA PROVEEDOR - AUTOTRATO","ACUERDO CONFORMIDAD + ANEXO CHECK","ALTA REGISTRAL TRIBUTARIA","CAMBIO RADICACIÓN (corresp 04)","RECIBO DE GESTORÍA (rendición y fact honor)","RECIBO DE REGISTRO AUTOMOTOR","SELLO PAGO RENTAS","CUERPO CRÉDITO","03 PRENDA INSCRIPTA"];
     return { kind: "plain", blocks: [
-      `<div class="dhead"><img class="dlogo" src="${LOGO}" alt=""><div class="r"><span style="font-size:13px;color:#111">DOMINIO: <b>${esc(clean(u.dominio))}</b></span><br>OP ${esc(o.num)}</div></div>`,
+      `<div class="dhead"><img class="dlogo" src="${LOGO}" alt=""><div class="r"><span style="font-size:13px;color:#111">DOMINIO: <b>${esc(domDoc(u.dominio))}</b></span><br>OP ${esc(o.num)}</div></div>`,
       `<p style="font-size:15px;margin:10px 0 14px"><b>CLIENTE:</b> <b>${esc(clean(c.nombre))}</b>${ct ? " · " + esc(clean(ct.nombre)) : ""}</p>`,
       `<div class="band">DATOS DE LA UNIDAD ${toma ? "ENTREGADA" : "ADQUIRIDA"}</div>`,
       `<table class="g"><tr><td style="width:18%">MARCA:</td><td style="width:32%"><b>${esc(clean(u.marca))}</b></td><td style="width:18%">AÑO:</td><td><b>${esc(clean(u.anio))}</b></td></tr>
-        <tr><td>MODELO:</td><td><b>${esc(clean(u.modelo))}</b></td><td>KM:</td><td><b>${esc(clean(u.km))}</b></td></tr></table>`,
+        <tr><td>MODELO:</td><td><b>${esc(clean(u.modelo))}</b></td><td>KM:</td><td><b>${esc(clean(u.km) || (!toma && /0\s*KM/i.test(u.condicion || "") ? "0" : ""))}</b></td></tr></table>`,
       `<div class="band" style="margin-top:16px">DOCUMENTACIÓN</div>`,
       `<table class="g ckt">${items.map(i => `<tr><td style="width:62%">${esc(i)}</td><td></td></tr>`).join("")}<tr><td>2° LLAVE</td><td>MANUAL &nbsp; · &nbsp; SERVICES</td></tr><tr><td colspan="2" style="height:70px;vertical-align:top">OBSERVACIONES</td></tr></table>`
     ] };
@@ -1516,8 +1517,8 @@ function bloques(d) {
         <tr><th colspan="2">Características generales</th><th>Kilometraje de entrega</th><th>Lugar y fecha de entrega</th></tr>
         <tr><td style="width:70px">Marca</td><td><b>${esc(clean(u.marca))}</b></td><td rowspan="2"></td><td><b>${esc(x.lugar || "")}</b></td></tr>
         <tr><td>Color</td><td><b>${esc(clean(u.color))}</b></td><td>Fecha: ____ / ____ / ________</td></tr>
-        <tr><td>Modelo</td><td><b>${esc(nombreAuto(u))}</b></td><td colspan="2">Responsable que entrega: <b>${esc(entrega)}</b></td></tr>
-        <tr><td>Patente</td><td><b>${esc(clean(u.dominio))}</b></td><td colspan="2">Persona que recibe: <b>${esc(recibe)}</b></td></tr></table>`,
+        <tr><td>Modelo</td><td><b>${esc(clean(u.modelo))}</b></td><td colspan="2">Responsable que entrega: <b>${esc(entrega)}</b></td></tr>
+        <tr><td>Patente</td><td><b>${esc(domDoc(u.dominio))}</b></td><td colspan="2">Persona que recibe: <b>${esc(recibe)}</b></td></tr></table>`,
       `<div class="band">Inventario y control de condiciones generales del vehículo</div>`,
       `<div class="cols3"><div>${tbl("Exteriores", ext)}</div><div>${tbl("Interiores", int)}</div><div style="display:flex;flex-direction:column;gap:8px">${acc.map(([h, it]) => tbl(h, it)).join("")}</div></div>`,
       `<div class="ckimg"><div><div class="h">Observaciones de orden general y estado</div><img src="${DIAG}" alt=""></div><div><div class="h">Nivel de combustible</div><img src="${FUEL}" alt=""></div></div>`,
