@@ -25,7 +25,7 @@
   window.elegirArchivo = (accept, multiple) => elegirBase(accept === undefined ? ".pdf,.jpg,.jpeg,.png,.webp,.gif,.csv,.txt,.mp3,.m4a,.aac,.ogg,.opus,.wav,.webm,.amr" : accept, multiple);
   const tipoBase = window.tipoArchivo;
   window.tipoArchivo = f => tipoBase(f) || ({ mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", opus: "audio/opus", wav: "audio/wav", webm: "audio/webm", amr: "audio/amr" }[(f.name.split(".").pop() || "").toLowerCase()] || null);
-  const subcarpeta = cat => GESTORIA.includes(cat) ? "gestoria" : LEGALES.includes(cat) ? "legales" : "comercial";
+  const subcarpeta = cat => GESTORIA.includes(cat) || String(cat).startsWith("Usado: ") ? "gestoria" : LEGALES.includes(cat) ? "legales" : "comercial";
   const VEND = { "federicocolli@autotrato.com.ar": "Fede", "marianelab@autotrato.com.ar": "Marianella", "natich@autotrato.com.ar": "Nati", "comercial@autotrato.com.ar": "Nati", "mfrontalini@autotrato.com.ar": "Maria" };
 
   /* ---------- estilos ---------- */
