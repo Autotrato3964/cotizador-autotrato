@@ -162,13 +162,11 @@
     const gastos = (r.gastos || []).reduce((a, g) => a + num(g.monto), 0);
     return venta - num(r.costoCompra) - gastos;
   }
-  // posición de la venta dentro del mes del vendedor (1ª, 2ª, …): ordenadas por fecha y número de OP
-  function posMes(o) {
+  // ventas del vendedor en el mes de la operación (del 1 al último día): el % sale del total del mes y se aplica a todas
+  function ventasMes(o) {
     const m = mesDe(o.fecha);
-    const l = opsVivas().filter(x => (x.vendedor || "") === (o.vendedor || "") && mesDe(x.fecha) === m)
-      .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || num(a.num) - num(b.num));
-    const i = l.findIndex(x => x._id === o._id);
-    return i < 0 ? l.length + 1 : i + 1;
+    const n = opsVivas().filter(x => (x.vendedor || "") === (o.vendedor || "") && mesDe(x.fecha) === m).length;
+    return opsVivas().some(x => x._id === o._id) ? n : n + 1;
   }
   const ESCALAS = {
     escala: n => n <= 5 ? 1.5 : 2,                       // vendedores con experiencia
@@ -178,8 +176,8 @@
     let regla = (cfg().comisiones || {})[o.vendedor] || { tipo: "escala" };
     if (!ESCALAS[regla.tipo] && !num(regla.valor)) regla = { tipo: "escala" };   // sin configurar → escala general
     if (ESCALAS[regla.tipo]) {
-      const n = posMes(o), pct = ESCALAS[regla.tipo](n), base = num(o.valores?.precio);
-      return { monto: Math.round(base * pct) / 100, pct, n, nota: `${String(pct).replace(".", ",")}% del precio · ${n}ª venta del mes` };
+      const n = ventasMes(o), pct = ESCALAS[regla.tipo](n), base = num(o.valores?.precio);
+      return { monto: Math.round(base * pct) / 100, pct, n, nota: `${String(pct).replace(".", ",")}% del precio · ${n} venta${n > 1 ? "s" : ""} en el mes` };
     }
     if (!num(regla.valor)) return { monto: 0, nota: "Sin regla" };
     if (regla.tipo === "fijo") return { monto: num(regla.valor), nota: "Fijo por unidad" };
@@ -967,9 +965,9 @@
         <div class="note" style="margin-top:8px">"Desde": la fecha del saldo inicial. Los movimientos anteriores a esa fecha no se suman.</div></div></div>
       <div class="sec admin"><div class="sh"><span>Reglas de comisión por vendedor</span><span class="area">Administración</span></div><div class="bd">
         ${vends.map(v => { const r = (c.comisiones || {})[v] || { tipo: "escala", valor: null }; return `<div class="full row" data-v="${esc(v)}" style="gap:10px"><b style="min-width:120px">${esc(v)}</b>
-          <select data-r="tipo" style="width:auto"><option value="escala" ${r.tipo === "escala" ? "selected" : ""}>Escala: 1,5% hasta la 5ª venta del mes, 2% desde la 6ª</option><option value="escala_nuevo" ${r.tipo === "escala_nuevo" ? "selected" : ""}>Vendedor nuevo: 1% hasta la 3ª, 1,5% la 4ª y 5ª, 2% desde la 6ª</option><option value="pct_ganancia" ${r.tipo === "pct_ganancia" ? "selected" : ""}>% de la ganancia</option><option value="pct_venta" ${r.tipo === "pct_venta" ? "selected" : ""}>% del valor de venta</option><option value="fijo" ${r.tipo === "fijo" ? "selected" : ""}>Monto fijo por unidad</option></select>
+          <select data-r="tipo" style="width:auto"><option value="escala" ${r.tipo === "escala" ? "selected" : ""}>Escala: hasta 5 ventas en el mes 1,5%; con 6 o más, todas al 2%</option><option value="escala_nuevo" ${r.tipo === "escala_nuevo" ? "selected" : ""}>Vendedor nuevo: hasta 3 ventas 1%; 4 o 5, todas al 1,5%; 6 o más, todas al 2%</option><option value="pct_ganancia" ${r.tipo === "pct_ganancia" ? "selected" : ""}>% de la ganancia</option><option value="pct_venta" ${r.tipo === "pct_venta" ? "selected" : ""}>% del valor de venta</option><option value="fijo" ${r.tipo === "fijo" ? "selected" : ""}>Monto fijo por unidad</option></select>
           <input data-r="valor" class="num" style="width:150px" value="${r.valor == null ? "" : esc(nf.format(r.valor))}" placeholder="${r.tipo === "fijo" ? "$" : "%"}"></div>`; }).join("")}
-        <div class="full note">Las escalas se calculan sobre el <b>precio de la unidad</b> (sin gastos, quebranto ni sellado) y cuentan las ventas del vendedor en el mes de la operación. Para promos con comisión fija, corregí el monto en la operación o en Comisiones. "% de la ganancia" usa la ficha de rentabilidad.</div></div></div>
+        <div class="full note">Las escalas se calculan sobre el <b>precio de la unidad</b> (sin gastos, quebranto ni sellado) y cuentan las ventas del vendedor del 1 al último día del mes de la operación: al subir de escala, todas las ventas del mes pasan al nuevo porcentaje. Para promos con comisión fija, corregí el monto en la operación o en Comisiones. "% de la ganancia" usa la ficha de rentabilidad.</div></div></div>
       <div class="sec admin"><div class="sh"><span>Categorías</span><span class="area">Administración</span></div><div class="bd">
         <label class="f full">Categorías de egreso<textarea id="jE" rows="2">${esc(c.catEgreso.join(", "))}</textarea><span class="hint">Separadas por coma</span></label>
         <label class="f full">Categorías de ingreso<textarea id="jI" rows="2">${esc(c.catIngreso.join(", "))}</textarea></label></div></div>

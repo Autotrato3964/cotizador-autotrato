@@ -627,7 +627,7 @@ function renderOpsList() {
       <td><b>${esc(o.num)}</b>${o.importado ? ` <span class="chip m" title="Importada de la planilla ${esc(o.anioPlanilla || "")} · solo consulta">${esc(o.anioPlanilla || "hist.")}</span>` : ""}</td><td>${esc(fCorta(o.fecha))}</td><td>${esc(clean(o.cliente?.nombre))}</td>
       <td>${esc(nombreAuto(o.unidad))} <span class="chip m">${esc(o.unidad?.condicion || "")}</span>${o.tieneUsado ? ` <span class="chip a" title="Entrega usado">+ usado</span>` : ""}</td>
       <td>${esc(o.unidad?.dominio || "")}</td><td>${esc(o.vendedor || "")}</td><td>${esc(o.cliente?.localidad || "")}</td>
-      <td>${estadoChip(o.estado)}</td><td class="r">${t.final ? esc(fmtMoney(t.final, o.moneda)) : "—"}</td><td class="r adm-only">${(() => { const c = window.ATcomision ? ATcomision(o) : null; return c ? `${esc(fmtMoney(c.monto))}<br><small class="muted">${c.manual ? "a mano" : esc(String(c.calc.pct ?? "").replace(".", ",") + (c.calc.pct != null ? "% · " + c.calc.n + "ª" : c.calc.nota))}</small>` : "—"; })()}</td><td>${nd ? `<span class="chip m">${nd}</span>` : ""}</td></tr>`; }).join("")}
+      <td>${estadoChip(o.estado)}</td><td class="r">${t.final ? esc(fmtMoney(t.final, o.moneda)) : "—"}</td><td class="r adm-only">${(() => { const c = window.ATcomision ? ATcomision(o) : null; return c ? `${esc(fmtMoney(c.monto))}<br><small class="muted">${c.manual ? "a mano" : esc(String(c.calc.pct ?? "").replace(".", ",") + (c.calc.pct != null ? "% · " + c.calc.n + " en el mes" : c.calc.nota))}</small>` : "—"; })()}</td><td>${nd ? `<span class="chip m">${nd}</span>` : ""}</td></tr>`; }).join("")}
     </tbody></table></div></div>`;
   el.querySelector("tbody").onclick = e => { const tr = e.target.closest("tr[data-id]"); if (tr) openOp(tr.dataset.id); };
 }
@@ -1178,9 +1178,11 @@ function calcRent(o, r) {
   const ventaAuto = t.total + t.quebranto + t.sellado;
   const venta = r.ventaFinal != null && r.ventaFinal !== "" ? num(r.ventaFinal) : ventaAuto;
   const gastos = (r.gastos || []).reduce((a, g) => a + num(g.monto), 0);
+  const cm = window.ATcomision ? window.ATcomision(o) : null;
+  const comision = cm && !/ganancia/.test(cm.calc?.nota || "") ? num(cm.monto) : 0;   // la comisión es un costo más
   const costo = num(r.costoCompra) + gastos;
-  const gan = venta - costo;
-  return { ventaAuto, venta, gastos, costo, gan, margen: venta ? gan / venta * 100 : 0, markup: costo ? gan / costo * 100 : 0 };
+  const gan = venta - costo - comision;
+  return { ventaAuto, venta, gastos, costo, comision, gan, margen: venta ? gan / venta * 100 : 0, markup: costo ? gan / costo * 100 : 0 };
 }
 function renderRent(el) {
   const o = opById(S.curId) || S.cur; const mon = o.moneda;
@@ -1213,6 +1215,7 @@ function renderRent(el) {
     $("#rK").innerHTML = `<div class="kpi"><small>Precio de venta</small><b>${esc(fmtMoney(c.venta, mon))}</b></div>
       <div class="kpi"><small>Costo de compra</small><b>${esc(fmtMoney(S.rent.costoCompra, mon))}</b></div>
       <div class="kpi"><small>Gastos</small><b>${esc(fmtMoney(c.gastos, mon))}</b></div>
+      <div class="kpi"><small>Comisión vendedor</small><b>${esc(fmtMoney(c.comision, mon))}</b></div>
       <div class="kpi ${c.gan >= 0 ? "hl" : "neg"}"><small>Ganancia real</small><b>${esc(fmtMoney(c.gan, mon))}</b></div>
       <div class="kpi"><small>Margen sobre venta</small><b>${c.venta ? c.margen.toFixed(1).replace(".", ",") + "%" : "—"}</b></div>
       <div class="kpi"><small>Sobre el costo</small><b>${c.costo ? c.markup.toFixed(1).replace(".", ",") + "%" : "—"}</b></div>`;
