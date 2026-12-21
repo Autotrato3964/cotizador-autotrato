@@ -177,3 +177,81 @@
     card.querySelector("#ceCalc").onclick = modalCalc;
   };
 })();
+
+/* Eliminar una operación completa (solo admin: comercial y María) */
+(function () {
+  async function datosDeOp(o) {
+    const sb = ATAuth.sb, id = o._id;
+    const q = async col => { const { data, error } = await sb.from("datos").select("id,data").eq("col", col).eq("data->>opId", id); if (error) throw error; return data; };
+    const [docs, files] = await Promise.all([q("docs"), q("files")]);
+    const { data: cnt } = await sb.from("datos").select("data").eq("col", "meta").eq("id", "counters").maybeSingle();
+    let venta = null;
+    if (o.ventaId) { const r = await sb.from("ventas").select("id,archivos").eq("id", o.ventaId).maybeSingle(); venta = r.data || null; }
+    return { docs, files, counters: (cnt && cnt.data) || {}, venta };
+  }
+
+  async function modalEliminar() {
+    const o = opById(S.curId); if (!o) return;
+    let info;
+    try { info = await datosDeOp(o); } catch (e) { toast("No se pudo leer la operación: " + (e.message || e)); return; }
+    const recibos = info.docs.filter(d => d.data.tipo === "recibo").map(d => num(d.data.numero)).filter(Boolean).sort((a, b) => b - a);
+    const esUltima = num(info.counters.op) === num(o.num);
+    let recLibera = 0; { let tope = num(info.counters.recibo); while (recibos.includes(tope)) { recLibera++; tope--; } }
+    modal(`<div class="dlg"><div class="dh"><b>Eliminar OP ${esc(o.num)} · ${esc(clean(o.cliente.nombre))}</b><button class="x" data-close>×</button></div>
+      <div class="db">
+        <div class="warnbox"><b>Esto no se puede deshacer.</b> Se borra de la plataforma:<ul>
+          <li>La operación con todos sus datos y pagos</li>
+          <li>${info.docs.length} documento${info.docs.length === 1 ? "" : "s"} del historial y ${info.files.length} archivo${info.files.length === 1 ? "" : "s"} adjunto${info.files.length === 1 ? "" : "s"}</li>
+          <li>Ficha del usado, rentabilidad y comisión del vendedor</li></ul>
+          La carpeta de Drive <b>no se borra</b>: eliminala a mano si hace falta.</div>
+        ${info.venta ? `<label class="toggle"><input type="checkbox" id="elVenta" checked> Eliminar también la venta cargada por el vendedor (${(info.venta.archivos || []).length} archivo${(info.venta.archivos || []).length === 1 ? "" : "s"})</label>` : ""}
+        ${esUltima ? `<label class="toggle"><input type="checkbox" id="elNum" checked> Liberar el número: la próxima operación vuelve a ser la ${esc(o.num)}${recLibera ? ` (y el próximo recibo vuelve al N° ${String(num(info.counters.recibo) - recLibera + 1).padStart(4, "0")})` : ""}</label>` : `<div class="note">No es la última operación, así que el número ${esc(o.num)} queda sin usar.</div>`}
+        <label class="f" style="margin-top:10px">Para confirmar, escribí el número de la operación<input id="elConf" inputmode="numeric" placeholder="${esc(o.num)}"></label>
+      </div>
+      <div class="df"><button class="btn" data-close>Cancelar</button><button class="btn" id="elOk" style="background:#dc2626;border-color:#dc2626;color:#fff" disabled>Eliminar definitivamente</button></div></div>`);
+    $("#elConf").oninput = e => { $("#elOk").disabled = String(e.target.value).trim() !== String(o.num); };
+    $("#elOk").onclick = async e => {
+      const b = e.target; b.disabled = true; b.textContent = "Eliminando…";
+      const sb = ATAuth.sb, id = o._id, avisos = [];
+      const del = async (col, ids) => { if (!ids.length) return; const { error } = await sb.from("datos").delete().eq("col", col).in("id", ids); if (error) throw error; };
+      try {
+        // 1) archivos del bucket y sus registros
+        const paths = info.files.map(f => f.data.assetId).filter(Boolean);
+        if (paths.length) { const { error } = await sb.storage.from("archivos").remove(paths); if (error) avisos.push("algunos archivos adjuntos"); }
+        await del("files", info.files.map(f => f.id));
+        await del("docs", info.docs.map(d => d.id));
+        for (const col of ["pagos", "drive", "usados", "rent"]) await del(col, [id]);
+        // 2) comisión del mes
+        const { data: liqs } = await sb.from("datos").select("id,data").eq("col", "liq");
+        for (const l of liqs || []) if (l.data && l.data.items && l.data.items[id]) { const nd = clone(l.data); delete nd.items[id]; await S.db.doc("liq/" + l.id).set(nd); }
+        // 3) venta del vendedor
+        if (info.venta && $("#elVenta") && $("#elVenta").checked) {
+          const vp = (info.venta.archivos || []).map(a => a.path).filter(Boolean);
+          if (vp.length) { const { error } = await sb.storage.from("ventas").remove(vp); if (error) avisos.push("archivos de la venta"); }
+          const { error } = await sb.from("ventas").delete().eq("id", info.venta.id); if (error) avisos.push("la venta del vendedor");
+        }
+        // 4) la operación
+        await del("ops", [id]);
+        // 5) numeración
+        if (esUltima && $("#elNum") && $("#elNum").checked) {
+          const c = Object.assign({}, info.counters, { op: num(o.num) - 1 }); if (recLibera) c.recibo = num(info.counters.recibo) - recLibera;
+          await S.db.doc("meta/counters").set(c);
+        }
+        closeModal();
+        alert(`OP ${o.num} eliminada.` + (avisos.length ? `\nNo se pudieron borrar: ${avisos.join(", ")}.` : "") + "\nRecordá borrar la carpeta en Drive si la creaste.");
+        location.hash = ""; location.reload();
+      } catch (x) { b.textContent = "Eliminar definitivamente"; b.disabled = false; toast("Error al eliminar: " + (x.message || x), 7000); }
+    };
+  }
+
+  const base = window.renderOpSide;
+  window.renderOpSide = function () {
+    base.apply(this, arguments);
+    const el = $("#opSide"), u = window.ATAuth && ATAuth.usuario && ATAuth.usuario();
+    if (!el || !S.curId || !u || u.rol !== "admin") return;
+    const card = document.createElement("div"); card.className = "card";
+    card.innerHTML = `<div style="padding:10px 14px"><button class="btn sm" id="elOp" style="color:#dc2626;border-color:#fecaca;width:100%">Eliminar operación completa</button></div>`;
+    el.appendChild(card);
+    card.querySelector("#elOp").onclick = modalEliminar;
+  };
+})();
