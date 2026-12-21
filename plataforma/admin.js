@@ -437,7 +437,7 @@
 
   /* ===== Pagos a proveedores ===== */
   function sugeridasCompra() {
-    return opsVivas().filter(o => { const r = AD.rentAll[o._id]; return r && num(r.costoCompra) > 0 && !AD.cxp.some(x => x.opId === o._id && x.categoria === "Compra de unidad"); });
+    return S.ops.filter(o => o.estado !== "OP BAJA").filter(o => { const r = AD.rentAll[o._id]; return r && num(r.costoCompra) > 0 && !AD.cxp.some(x => x.opId === o._id && x.categoria === "Compra de unidad"); });
   }
   function vCxp(el) {
     const f = AD.f;
@@ -529,6 +529,21 @@
       } catch (z) { bt.disabled = false; err(z); }
     };
   }
+  // el costo de compra de la ficha de rentabilidad pasa solo a "Pagos a proveedores" (una cuenta a pagar por operación)
+  window.ATcxpCompra = async (o, r) => {
+    if (!o || !r || !num(r.costoCompra)) return;
+    const todas = (await S.db.collection("cxp").get()).docs.map(d => ({ ...d.data(), _id: d.id }));
+    const cur = todas.find(x => x.opId === o._id && x.categoria === "Compra de unidad");
+    const base = { proveedor: clean(r.proveedor) || "Sin proveedor", categoria: "Compra de unidad", monto: num(r.costoCompra), concepto: `${nombreAuto(o.unidad)} ${o.unidad?.dominio && !/ASIGNAR/i.test(o.unidad.dominio) ? o.unidad.dominio : ""}`.trim(), opId: o._id, opNum: o.num };
+    if (cur) {
+      if (cur.proveedor === base.proveedor && num(cur.monto) === base.monto) return;
+      const b = Object.assign(clone(cur), base, { vence: cur.vence || r.fechaCompra || "" }); delete b._id;
+      await guardar("cxp", cur._id, b); toast("Se actualizó la cuenta a pagar a " + base.proveedor);
+    } else {
+      await guardar("cxp", "c" + uid(), Object.assign(base, { vence: r.fechaCompra || "", pagos: [], creado: new Date().toISOString(), por: S.uid || null }));
+      toast(`Se creó la cuenta a pagar a ${base.proveedor} en Administración → Pagos a proveedores`, 5000);
+    }
+  };
   async function crearSugeridas(ops) {
     let n = 0;
     for (const o of ops) {

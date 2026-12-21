@@ -10,9 +10,9 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="auth.js?v=1797868538"></script>
-<script src="montos.js?v=1797868538"></script>
-<script src="sb-shim.js?v=1797868538"></script>
+<script src="auth.js?v=1797870736"></script>
+<script src="montos.js?v=1797870736"></script>
+<script src="sb-shim.js?v=1797870736"></script>
 <style>
 .rol-entregas #adSwitch,.rol-entregas [data-sub="rent"],.rol-entregas [data-sub="pagos"],.rol-entregas .adm-only,.rol-entregas [data-del],.rol-entregas [data-fdel],.rol-entregas [data-gdel],.rol-entregas [data-pdel]{display:none!important}
 #atUser{display:flex;gap:8px;align-items:center;margin-left:8px}
@@ -280,7 +280,7 @@ function dparts(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); ret
 const fCorta = iso => { const p = dparts(iso); return p ? `${String(p.d).padStart(2, "0")}/${String(p.m).padStart(2, "0")}/${p.y}` : ""; };
 const fLarga = iso => { const p = dparts(iso); return p ? `${p.d} de ${MESES[p.m - 1]} de ${p.y}` : ""; };
 const fLetras = iso => { const p = dparts(iso); return p ? `a los ${p.d} días del mes de ${MESES[p.m - 1]} del año ${p.y}` : ""; };
-const tsTxt = ts => { try { const d = new Date(ts); return d.toLocaleDateString("es-AR") + " " + d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
+const tsTxt = ts => { try { const d = new Date(ts); if (!ts || isNaN(d)) return ""; return d.toLocaleDateString("es-AR") + " " + d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
 
 /* número a letras (español rioplatense) */
 function numLetras(n) {
@@ -650,7 +650,7 @@ function renderOp() {
   const o = S.cur; if (!o) return;
   const el = $("#v-op");
   const c = S.cfg;
-  const head = o.num ? `<div class="ophead"><span class="n">OP ${esc(o.num)}</span><span class="c">${esc(clean(o.cliente.nombre))}</span>${estadoChip(o.estado)}<span class="muted" style="font-size:.84rem">${o._by || o._at ? "Cargada " + esc(tsTxt(o._at)) + (quien(o._by) ? " por " + esc(quien(o._by)) : "") : ""}</span></div>`
+  const head = o.num ? `<div class="ophead"><span class="n">OP ${esc(o.num)}</span><span class="c">${esc(clean(o.cliente.nombre))}</span>${estadoChip(o.estado)}<span class="muted" style="font-size:.84rem">${o._by || o._at ? "Cargada" + (tsTxt(o._at) ? " " + esc(tsTxt(o._at)) : "") + (quien(o._by) ? " por " + esc(quien(o._by)) : "") : ""}</span></div>`
     : `<div class="ophead"><span class="n">Nueva operación</span><span class="muted">El número se asigna solo al guardar (correlativo).</span></div>`;
   if (S.curId && S.sub !== "datos") {
     el.innerHTML = `${head}${subNav()}<div class="layout"><div id="subPane" style="display:flex;flex-direction:column;gap:14px;min-width:0"></div><div class="side" id="opSide"></div></div>`;
@@ -1235,7 +1235,7 @@ function renderRent(el) {
     if (e.target.id === "rBol") { const fs = await elegirArchivo(undefined, true); await subirConCategoria(fs, "Boleto de compra"); return; }
     if (e.target.id === "rSave") {
       const b = e.target; b.disabled = true;
-      try { const body = clone(S.rent); body.upd = new Date().toISOString(); body.por = S.uid || null; body.opId = S.curId; body.gastos = (body.gastos || []).filter(g => clean(g.concepto) || num(g.monto)); await S.db.doc("rent/" + S.curId).set(body); S.rent = body; S.rentDirty = false; toast("Ficha guardada"); renderRent(el); }
+      try { const body = clone(S.rent); body.upd = new Date().toISOString(); body.por = S.uid || null; body.opId = S.curId; body.gastos = (body.gastos || []).filter(g => clean(g.concepto) || num(g.monto)); await S.db.doc("rent/" + S.curId).set(body); S.rent = body; S.rentDirty = false; if (window.ATcxpCompra) window.ATcxpCompra(opById(S.curId), body).catch(e => console.warn(e)); toast("Ficha guardada"); renderRent(el); }
       catch (err) { toast("No se pudo guardar: " + (err && (err.code || err.message))); }
       finally { b.disabled = false; }
     }
@@ -1805,12 +1805,12 @@ render();
 ATAuth.requerir("operaciones", "Gestión de operaciones").then(u => { const b = document.getElementById("atUserName"); if (b) b.textContent = u.nombre + " · Salir"; });
 initData();
 </script>
-<script src="admin.js?v=1797868538"></script>
+<script src="admin.js?v=1797870736"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
-<script src="drive.js?v=1797868538"></script>
-<script src="ventas.js?v=1797868538"></script>
-<script src="usados.js?v=1797868538"></script>
-<script src="admin-drive.js?v=1797868538"></script>
-<script src="carpeta.js?v=1797868538"></script>
+<script src="drive.js?v=1797870736"></script>
+<script src="ventas.js?v=1797870736"></script>
+<script src="usados.js?v=1797870736"></script>
+<script src="admin-drive.js?v=1797870736"></script>
+<script src="carpeta.js?v=1797870736"></script>
 </body>
 </html>
