@@ -149,9 +149,10 @@
     });
     return s;
   }
+  const totalCxp = x => num(x.monto) + (x.extras || []).reduce((a, i) => a + num(i.monto), 0);
   function estadoCxp(x) {
     const pag = (x.pagos || []).reduce((a, p) => a + num(p.monto), 0);
-    const resta = num(x.monto) - pag;
+    const resta = totalCxp(x) - pag;
     const venc = x.vence && x.vence < todayISO();
     return { pag, resta, est: resta <= 0.5 ? "Pagada" : venc ? "Vencida" : pag > 0 ? "Parcial" : "Pendiente" };
   }
@@ -465,10 +466,19 @@
         ${filas.map(({ x, e }) => { const fi = x.fileId && AD.filesAll.find(z => z._id === x.fileId); return `<tr data-id="${esc(x._id)}">
           <td>${esc(fCorta(x.vence) || "—")}</td><td><b>${esc(x.proveedor)}</b></td><td>${esc(x.concepto || "")}<br><small class="muted">${esc(x.categoria || "")}</small></td>
           <td>${x.opId ? `<button class="lnk" data-open="${esc(x.opId)}">${esc(x.opNum || "")}</button>` : ""}</td>
-          <td class="r">${esc(money(x.monto))}</td><td class="r"><b>${esc(money(e.resta))}</b></td>
+          <td class="r">${esc(money(totalCxp(x)))}${(x.extras || []).length ? `<br><small class="muted">+${x.extras.length} ítem${x.extras.length > 1 ? "s" : ""}</small>` : ""}</td><td class="r"><b>${esc(money(e.resta))}</b></td>
           <td><span class="chip ${e.est === "Pagada" ? "g" : e.est === "Vencida" ? "b" : e.est === "Parcial" ? "a" : "w"}">${e.est}</span></td>
           <td>${fi ? `<button class="lnk" data-fv="${esc(fi._id)}">Ver</button>` : `<button class="btn sm" data-fup="${esc(x._id)}">Subir</button>`}</td>
-          <td class="act"><span class="row" style="gap:6px;flex-wrap:nowrap">${e.est !== "Pagada" ? `<button class="btn sm" data-pay="${esc(x._id)}">Pagar</button>` : ""}<button class="btn sm" data-edit="${esc(x._id)}">Editar</button><button class="x" data-del="${esc(x._id)}" title="Eliminar">×</button></span></td></tr>`; }).join("")}
+          <td class="act"><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-det="${esc(x._id)}">${AD.cxpAbierta === x._id ? "Ocultar" : "Detalle"} (${(x.pagos || []).length})</button>${e.est !== "Pagada" ? `<button class="btn sm" data-pay="${esc(x._id)}">Pagar</button>` : ""}<button class="btn sm" data-edit="${esc(x._id)}">Editar</button><button class="x" data-del="${esc(x._id)}" title="Eliminar">×</button></span></td></tr>
+          ${AD.cxpAbierta === x._id ? `<tr class="det"><td colspan="9" style="background:var(--bg);padding:12px 16px"><div class="grid2" style="gap:18px;align-items:start">
+            <div><b style="font-size:.85rem">Qué se le paga</b><table class="t" style="margin-top:6px;background:#fff"><tbody>
+              <tr><td>${esc(x.concepto || x.categoria || "Monto principal")}</td><td class="r">${esc(money(x.monto))}</td><td></td></tr>
+              ${(x.extras || []).map((i, k) => `<tr><td>${esc(i.concepto)}${i.fecha ? ` <small class="muted">${esc(fCorta(i.fecha))}</small>` : ""}</td><td class="r">${esc(money(i.monto))}</td><td class="act"><button class="x" data-xdel="${esc(x._id)}:${k}" title="Quitar">×</button></td></tr>`).join("")}
+              <tr><td><b>Total</b></td><td class="r"><b>${esc(money(totalCxp(x)))}</b></td><td></td></tr></tbody></table>
+              <div class="row" style="gap:6px;margin-top:8px"><input id="xiC" placeholder="Concepto (ej: patentamiento, accesorios)" style="flex:2;min-width:0"><input id="xiM" class="num" inputmode="decimal" placeholder="Monto" style="flex:1;min-width:0"><button class="btn sm pri" data-xadd="${esc(x._id)}">+ Sumar</button></div></div>
+            <div><b style="font-size:.85rem">Pagos realizados</b>${(x.pagos || []).length ? `<table class="t" style="margin-top:6px;background:#fff"><tbody>${(x.pagos || []).slice().sort((a, b) => String(a.fecha).localeCompare(b.fecha)).map(p => `<tr><td>${esc(fCorta(p.fecha))}</td><td>${esc(cuentaNom(p.cuentaId))}</td><td class="r">${esc(money(p.monto))}</td><td class="act"><button class="x" data-ydel="${esc(x._id)}:${esc(p.movId || p.fecha + "|" + p.monto + "|" + p.cuentaId)}" title="Quitar pago">×</button></td></tr>`).join("")}
+              <tr><td colspan="2"><b>Pagado</b></td><td class="r"><b>${esc(money(e.pag))}</b></td><td></td></tr><tr><td colspan="2"><b>Resta</b></td><td class="r"><b>${esc(money(e.resta))}</b></td><td></td></tr></tbody></table>` : `<div class="note" style="margin-top:6px">Todavía no hay pagos.</div>`}</div>
+          </div></td></tr>` : ""}`; }).join("")}
       </tbody></table></div></div>` : `<div class="empty">${f.estCxp === "pend" ? "No hay pagos pendientes." : "No hay cuentas para mostrar."}</div>`}`;
     el.querySelector("#pq").oninput = e => { f.qCxp = e.target.value; };
     el.querySelector("#pq").onkeydown = e => { if (e.key === "Enter") { e.target.blur(); dibujar(); } };
@@ -480,6 +490,24 @@
       const op = e.target.closest("[data-open]"); if (op) { salir(op.dataset.open); return; }
       const fv = e.target.closest("[data-fv]"); if (fv) { const fi = AD.filesAll.find(z => z._id === fv.dataset.fv); if (fi) verArchivo(fi); return; }
       const up = e.target.closest("[data-fup]"); if (up) { subirA("cxp", up.dataset.fup, "Factura de proveedor"); return; }
+      const dt = e.target.closest("[data-det]"); if (dt) { AD.cxpAbierta = AD.cxpAbierta === dt.dataset.det ? null : dt.dataset.det; dibujar(); return; }
+      const xa = e.target.closest("[data-xadd]"); if (xa) {
+        const x = AD.cxp.find(z => z._id === xa.dataset.xadd), c = clean($("#xiC").value), m = parseMoney($("#xiM").value);
+        if (!c || !m) { toast("Poné concepto y monto"); return; }
+        const b = clone(x); delete b._id; b.extras = [...(b.extras || []), { concepto: c, monto: m, fecha: todayISO() }];
+        guardar("cxp", x._id, b).then(() => toast("Sumado a la cuenta de " + x.proveedor)).catch(err); return;
+      }
+      const xd = e.target.closest("[data-xdel]"); if (xd) {
+        const [id, k] = xd.dataset.xdel.split(":"); const x = AD.cxp.find(z => z._id === id);
+        confirmar("Quitar ítem", `Se quita "${x.extras[+k].concepto}" de la cuenta.`, async () => { const b = clone(x); delete b._id; b.extras.splice(+k, 1); try { await guardar("cxp", id, b); } catch (z) { err(z); } }); return;
+      }
+      const yd = e.target.closest("[data-ydel]"); if (yd) {
+        const i = yd.dataset.ydel.indexOf(":"), id = yd.dataset.ydel.slice(0, i), key = yd.dataset.ydel.slice(i + 1), x = AD.cxp.find(z => z._id === id);
+        const pg = (x.pagos || []).find(p => (p.movId || p.fecha + "|" + p.monto + "|" + p.cuentaId) === key);
+        confirmar("Quitar pago", `Se quita el pago de ${money(pg.monto)} del ${fCorta(pg.fecha)}${pg.movId ? " y su movimiento en Caja y bancos" : ""}.`, async () => {
+          try { const b = clone(x); delete b._id; b.pagos = b.pagos.filter(p => p !== b.pagos.find(q => (q.movId || q.fecha + "|" + q.monto + "|" + q.cuentaId) === key)); if (pg.movId) await borrar("movs", pg.movId); await guardar("cxp", id, b); } catch (z) { err(z); }
+        }); return;
+      }
       const pay = e.target.closest("[data-pay]"); if (pay) { modalPagarCxp(AD.cxp.find(z => z._id === pay.dataset.pay)); return; }
       const ed = e.target.closest("[data-edit]"); if (ed) { modalCxp(AD.cxp.find(z => z._id === ed.dataset.edit)); return; }
       const d = e.target.closest("[data-del]"); if (d) confirmar("Eliminar cuenta a pagar", "Se elimina la cuenta a pagar. Los pagos que ya pasaron a caja quedan en caja.", async () => { try { await borrar("cxp", d.dataset.del); } catch (x) { err(x); } });
@@ -518,7 +546,7 @@
   function modalPagarCxp(x) {
     if (!x) return; const e = estadoCxp(x);
     modal(`<div class="dlg"><div class="dh"><b>Pagar a ${esc(x.proveedor)}</b><button class="x" data-close>×</button></div>
-      <div class="db"><div class="note">${esc(x.concepto || x.categoria || "")} · Total ${esc(money(x.monto))} · Resta ${esc(money(e.resta))}</div>
+      <div class="db"><div class="note">${esc(x.concepto || x.categoria || "")} · Total ${esc(money(totalCxp(x)))} · Resta ${esc(money(e.resta))}</div>
       <div class="grid2"><label class="f">Fecha<input type="date" id="yF" value="${todayISO()}"></label>
         <label class="f">Monto<input id="yM" class="num" inputmode="decimal" value="${esc(nf.format(e.resta))}"></label>
         <label class="f">Sale de${selCuentas("yC", (cfg().cuentas.find(c => c.tipo === "banco") || cfg().cuentas[0] || {}).id).replace("</select>", `<option value="_cliente">Pagó el cliente directo al proveedor</option><option value="_otro">Otro (indicar quién)</option></select>`)}</label>
