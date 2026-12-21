@@ -855,7 +855,10 @@
     let debidas = null;
     if (p.primerVence) { const [y, m] = p.primerVence.split("-").map(Number), h = new Date(); debidas = (h.getFullYear() - y) * 12 + (h.getMonth() + 1 - m) + (h.getDate() >= (num(p.diaVence) || 1) ? 1 : 0); debidas = Math.max(0, Math.min(debidas, num(p.cuotasTotales) || debidas)); }
     const atrasadas = debidas == null ? 0 : Math.max(0, debidas - pagadas);
-    return { pagos, cobrado, pagadas, total, saldo: Math.max(0, total - cobrado), ult, terminado, atrasadas, mesPago: pagos.some(x => mesDe(x.fecha) === mesHoy()) };
+    // la cuota del mes está cobrada si ya se pagaron tantas cuotas como meses van desde la primera (aunque se haya pagado por adelantado)
+    let mesPago = pagos.some(x => mesDe(x.fecha) === mesHoy());
+    if (p.primerVence) { const [y, m] = p.primerVence.split("-").map(Number), h = new Date(), nMes = (h.getFullYear() - y) * 12 + (h.getMonth() + 1 - m) + 1; if (nMes >= 1) mesPago = pagadas >= nMes; }
+    return { pagos, cobrado, pagadas, total, saldo: Math.max(0, total - cobrado), ult, terminado, atrasadas, mesPago };
   }
   function vPlanes(el) {
     const ps = AD.planes.filter(p => !p.eliminado);
