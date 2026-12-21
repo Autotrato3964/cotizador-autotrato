@@ -809,7 +809,16 @@
             <td class="r">${esc(money(r.tot, p.moneda))}</td><td class="r">${esc(money(r.cob, p.moneda))}</td><td class="r"><b>${esc(money(r.resta, p.moneda))}</b></td>
             <td>${p.cuotas.filter(c => c.cobro).length}/${p.cuotas.length}${r.venc ? ` <span class="chip b">${r.venc} venc.</span>` : ""}</td><td>${r.prox ? esc(fCorta(r.prox.vence)) : `<span class="chip g">Cancelado</span>`}</td>
             <td>${fi ? `<button class="lnk" data-fv="${esc(fi._id)}">Ver</button>` : `<button class="btn sm" data-gup="${esc(p._id)}">Subir</button>`}</td>
-            <td class="act"><button class="btn sm" data-ged="${esc(p._id)}">Editar</button></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="note" style="padding:14px">No hay pagarés para mostrar.</div>`}</div>
+            <td class="act"><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-gdet="${esc(p._id)}">${AD.pagAbierto === p._id ? "Ocultar" : "Detalle"}</button><button class="btn sm" data-ged="${esc(p._id)}">Editar</button></span></td></tr>
+            ${AD.pagAbierto === p._id ? `<tr class="det"><td colspan="10" style="background:var(--bg);padding:12px 16px">
+              <table class="t" style="background:#fff"><thead><tr><th>Cuota</th><th>Vencimiento</th><th class="r">Monto</th><th>Estado</th><th>Fecha de pago</th><th>Cobrado en</th><th class="r">Cobrado</th><th></th></tr></thead><tbody>
+              ${p.cuotas.map(c => { const est = estCuota(c); return `<tr><td>${c.n}/${p.cuotas.length}</td><td>${esc(fCorta(c.vence))}</td><td class="r">${esc(money(c.monto, p.moneda))}</td>
+                <td><span class="chip ${est === "Cobrada" ? "g" : est === "Vencida" ? "b" : "w"}">${est}</span></td>
+                <td>${c.cobro ? esc(fCorta(c.cobro.fecha)) : "—"}</td><td>${c.cobro ? (c.cobro.movId ? esc(cuentaNom(c.cobro.cuentaId)) : `<span class="muted">registro anterior</span>`) : ""}</td>
+                <td class="r">${c.cobro ? esc(money(c.cobro.monto ?? c.monto, p.moneda)) : ""}</td>
+                <td class="act">${c.cobro ? "" : `<button class="btn sm" data-cob="${esc(p._id)}:${c.n}">Cobrar</button>`}</td></tr>`; }).join("")}
+              <tr><td colspan="6"><b>Cobrado</b></td><td class="r"><b>${esc(money(r.cob, p.moneda))}</b></td><td></td></tr>
+              <tr><td colspan="6"><b>Resta</b></td><td class="r"><b>${esc(money(r.resta, p.moneda))}</b></td><td></td></tr></tbody></table></td></tr>` : ""}`; }).join("")}</tbody></table></div>` : `<div class="note" style="padding:14px">No hay pagarés para mostrar.</div>`}</div>
       <div class="note">Los pagarés se pueden cargar desde acá o desde la ficha de cada operación (panel de la derecha, "Pagarés").</div>`;
     el.querySelector("#gNew").onclick = () => modalPagare();
     el.querySelector("#gVer").onchange = e => { f.verPag = e.target.value; dibujar(); };
@@ -817,6 +826,7 @@
       const op = e.target.closest("[data-open]"); if (op) { salir(op.dataset.open); return; }
       const fv = e.target.closest("[data-fv]"); if (fv) { const fi = AD.filesAll.find(z => z._id === fv.dataset.fv); if (fi) verArchivo(fi); return; }
       const up = e.target.closest("[data-gup]"); if (up) { subirPagare(up.dataset.gup); return; }
+      const dt = e.target.closest("[data-gdet]"); if (dt) { AD.pagAbierto = AD.pagAbierto === dt.dataset.gdet ? null : dt.dataset.gdet; dibujar(); return; }
       const ed = e.target.closest("[data-ged]"); if (ed) { modalPagare(AD.pagares.find(z => z._id === ed.dataset.ged)); return; }
       const cb = e.target.closest("[data-cob]"); if (cb) { const [id, n] = cb.dataset.cob.split(":"); modalCobrarCuota(AD.pagares.find(z => z._id === id), +n); }
     };
