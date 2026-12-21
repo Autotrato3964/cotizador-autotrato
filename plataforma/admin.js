@@ -898,6 +898,11 @@
       ${ed ? `<label class="toggle"><input type="checkbox" id="lF" ${p.finalizado ? "checked" : ""}> Plan terminado (cancelado por completo)</label>` : ""}</div>
       <div class="df">${ed && !(p.pagos || []).length ? `<button class="btn" id="lDel" style="margin-right:auto">Eliminar</button>` : ""}<button class="btn" data-close>Cancelar</button><button class="btn pri" id="lOk">Guardar</button></div></div>`);
     fmtIn("#lC"); fmtIn("#lM"); fmtIn("#lTot");
+    // "Monto ya cobrado" = cuotas ya cobradas × monto de la cuota, salvo que lo cambies a mano
+    let cTocado = ed && num(p.aportePrevio) && num(p.aportePrevio) !== num(p.cuotasPrevias) * num(p.montoCuota);
+    const sugerir = () => { if (cTocado) return; const v = num($("#lP").value) * (parseMoney($("#lM").value) || 0); $("#lC").value = nf.format(v); };
+    $("#lC").addEventListener("input", () => { cTocado = true; });
+    $("#lP").addEventListener("input", sugerir); $("#lM").addEventListener("input", sugerir);
     const info = () => { const o = opPorNum(clean($("#lO").value)); $("#lOinfo").textContent = o ? `${clean(o.cliente.nombre)} · ${clean(o.unidad?.modelo)}` : (clean($("#lO").value) ? "No encontré esa operación" : ""); return o; };
     // al cambiar el número de OP, el cliente siempre se toma de la operación
     const sync = () => { const o = info(); $("#lN").value = o ? clean(o.cliente.nombre) : (ed && !clean($("#lO").value) ? p.nombre : ""); };
