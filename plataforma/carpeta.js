@@ -52,7 +52,7 @@
   /* ---------- carpeta de entrega ---------- */
   const PARTES = [
     ["caratula_venta", "Carátula de venta"], ["ac", "Acuerdo de conformidad"], ["check_venta", "Check de entrega"],
-    ["garantia", "Garantía de usados (la completa y firma el cliente)"], ["faq", "Preguntas frecuentes"],
+    ["garantia", "Garantía de usados (2 copias; la completa y firma el cliente)"], ["faq", "Preguntas frecuentes"],
     ["caratula_toma", "Carátula de toma"], ["check_toma", "Check de toma"]
   ];
   let pdfLibP = null;
@@ -101,7 +101,8 @@
         if (k === "garantia" || k === "faq") {
           const f = k === "garantia" ? "garantia-usados" : faq; if (!f) continue;
           const src = await PDFDocument.load(await (await fetch("faq/" + f + ".pdf")).arrayBuffer());
-          (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
+          const copias = k === "garantia" ? 2 : 1;   // la garantía va por duplicado (una para el cliente, otra para la carpeta)
+          for (let c = 0; c < copias; c++) (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
           continue;
         }
         const extra = k === "ac" ? { pagos: clone(S.pagos || []) } : k.startsWith("check") ? { lugar, resp: S.cfg.responsable } : {};
