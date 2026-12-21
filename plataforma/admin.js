@@ -437,7 +437,7 @@
 
   /* ===== Pagos a proveedores ===== */
   function sugeridasCompra() {
-    return S.ops.filter(o => o.estado !== "OP BAJA").filter(o => { const r = AD.rentAll[o._id]; return r && num(r.costoCompra) > 0 && !AD.cxp.some(x => x.opId === o._id && x.categoria === "Compra de unidad"); });
+    return S.ops.filter(o => o.estado !== "OP BAJA").filter(o => { const r = AD.rentAll[o._id]; return r && num(r.costoCompra) > 0 && !esPropio(r.proveedor) && !AD.cxp.some(x => x.opId === o._id && x.categoria === "Compra de unidad"); });
   }
   function vCxp(el) {
     const f = AD.f;
@@ -530,8 +530,10 @@
     };
   }
   // el costo de compra de la ficha de rentabilidad pasa solo a "Pagos a proveedores" (una cuenta a pagar por operación)
+  const esPropio = p => /AUTO\s*TRATO/i.test(String(p || ""));
   window.ATcxpCompra = async (o, r) => {
     if (!o || !r || !num(r.costoCompra)) return;
+    if (esPropio(r.proveedor)) return;   // stock propio (usado tomado por Autotrato): no hay nada que pagar
     const todas = (await S.db.collection("cxp").get()).docs.map(d => ({ ...d.data(), _id: d.id }));
     const cur = todas.find(x => x.opId === o._id && x.categoria === "Compra de unidad");
     const base = { proveedor: clean(r.proveedor) || "Sin proveedor", categoria: "Compra de unidad", monto: num(r.costoCompra), concepto: `${nombreAuto(o.unidad)} ${o.unidad?.dominio && !/ASIGNAR/i.test(o.unidad.dominio) ? o.unidad.dominio : ""}`.trim(), opId: o._id, opNum: o.num };
