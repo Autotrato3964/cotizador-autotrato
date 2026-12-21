@@ -885,7 +885,7 @@
     modal(`<div class="dlg"><div class="dh"><b>${ed ? "Editar" : "Nuevo"} plan propio</b><button class="x" data-close>×</button></div>
       <div class="db"><div class="grid2">
         <label class="f">N° de operación<input id="lO" inputmode="numeric" autocomplete="off" value="${esc(p.opNum || "")}" placeholder="Ej: 172"><span class="hint" id="lOinfo"></span></label>
-        <label class="f">Cliente<input id="lN" autocomplete="off" name="plan-cliente-${uid()}" value="${esc(p.nombre)}" placeholder="Se completa con la OP"></label>
+        <label class="f">Cliente<input id="lN" readonly autocomplete="off" value="${esc(p.nombre)}" placeholder="Se completa con la OP" style="background:#f1f5f9"></label>
         <label class="f">Cantidad de cuotas<input id="lT" type="number" min="1" value="${esc(p.cuotasTotales || "")}"></label>
         <label class="f">Monto de cada cuota<input id="lM" class="num" inputmode="decimal" value="${p.montoCuota ? esc(nf.format(p.montoCuota)) : ""}"></label>
         <label class="f">Total financiado<input id="lTot" class="num" inputmode="decimal" value="${p.montoTotal ? esc(nf.format(p.montoTotal)) : ""}" placeholder="Si queda vacío: cuotas × monto"></label>
@@ -900,8 +900,8 @@
     fmtIn("#lC"); fmtIn("#lM"); fmtIn("#lTot");
     const info = () => { const o = opPorNum(clean($("#lO").value)); $("#lOinfo").textContent = o ? `${clean(o.cliente.nombre)} · ${clean(o.unidad?.modelo)}` : (clean($("#lO").value) ? "No encontré esa operación" : ""); return o; };
     // al cambiar el número de OP, el cliente siempre se toma de la operación
-    $("#lO").oninput = () => { const o = info(); if (o) $("#lN").value = clean(o.cliente.nombre); };
-    { const o = info(); if (o && !ed) $("#lN").value = clean(o.cliente.nombre); }
+    const sync = () => { const o = info(); $("#lN").value = o ? clean(o.cliente.nombre) : (ed && !clean($("#lO").value) ? p.nombre : ""); };
+    $("#lO").oninput = sync; sync();
     const dl = $("#lDel"); if (dl) dl.onclick = () => { closeModal(); confirmar("Eliminar plan", "Se elimina el plan de la lista.", async () => { try { await borrar("planes", p._id); } catch (x) { err(x); } }); };
     $("#lOk").onclick = async () => {
       const o = info();
