@@ -791,7 +791,7 @@
     return `<table class="t" style="background:#fff"><thead><tr><th>Cuota</th><th>Vencimiento</th><th class="r">Monto</th><th>Estado</th><th>Fecha de pago</th><th>Cobrado en</th><th class="r">Cobrado</th><th></th></tr></thead><tbody>
               ${p.cuotas.map(c => { const est = estCuota(c); return `<tr><td>${c.n}/${p.cuotas.length}</td><td>${esc(fCorta(c.vence))}</td><td class="r">${esc(money(c.monto, p.moneda))}</td>
                 <td><span class="chip ${est === "Cobrada" ? "g" : est === "Vencida" ? "b" : "w"}">${est}</span></td>
-                <td>${c.cobro ? esc(fCorta(c.cobro.fecha)) : "—"}</td><td>${c.cobro ? (c.cobro.movId ? esc(cuentaNom(c.cobro.cuentaId)) : `<span class="muted">registro anterior</span>`) : ""}</td>
+                <td>${c.cobro ? esc(fCorta(c.cobro.fecha)) : "—"}</td><td>${c.cobro ? (c.cobro.movId ? esc(cuentaNom(c.cobro.cuentaId)) + (c.cobro.enPesos ? `<br><small class="muted">en pesos ${esc(money(c.cobro.montoPesos))} · cot. ${esc(nf.format(c.cobro.cotiz))}</small>` : "") : `<span class="muted">registro anterior</span>`) : ""}</td>
                 <td class="r">${c.cobro ? esc(money(c.cobro.monto ?? c.monto, p.moneda)) : ""}</td>
                 <td class="act">${c.cobro ? "" : `<button class="btn sm" data-cob="${esc(p._id)}:${c.n}">Cobrar</button>`}</td></tr>`; }).join("")}
               <tr><td colspan="6"><b>Cobrado</b></td><td class="r"><b>${esc(money(r.cob, p.moneda))}</b></td><td></td></tr>
@@ -926,20 +926,42 @@ ${detallePagare(p)}</td></tr>` : ""}`; }).join("")}</tbody></table></div>` : `<d
   }
   function modalCobrarCuota(p, n) {
     if (!p) return; const c = p.cuotas.find(x => x.n === n); if (!c) return;
-    const ctas = cfg().cuentas.filter(x => (x.moneda || "ARS") === p.moneda);
+    const usd = p.moneda === "USD";
+    const ctasDe = mon => cfg().cuentas.filter(x => (x.moneda || "ARS") === mon);
+    const monDef = usd ? (ctasDe("USD").length ? "USD" : "ARS") : (p.moneda || "ARS");
     modal(`<div class="dlg"><div class="dh"><b>Cobrar cuota ${n}/${p.cuotas.length} · ${esc(p.firmante || "")}</b><button class="x" data-close>×</button></div>
-      <div class="db">${ctas.length ? `<div class="grid2"><label class="f">Fecha<input type="date" id="qF" value="${todayISO()}"></label><label class="f">Monto (${esc(p.moneda)})<input id="qM" class="num" inputmode="decimal" value="${esc(nf.format(c.monto))}"></label>
-        <label class="f">Entra a${selCuentas("qC", (ctas.find(x => x.tipo === "banco") || ctas[0]).id, p.moneda)}</label></div><div class="note">Se registra como ingreso en Caja y bancos.</div>`
-        : `<div class="warnbox">No hay ninguna cuenta en ${esc(p.moneda)}. Creala en Ajustes (por ejemplo "Caja USD") para poder registrar el cobro.</div>`}</div>
-      <div class="df"><button class="btn" data-close>Cancelar</button>${ctas.length ? `<button class="btn pri" id="qOk">Registrar cobro</button>` : ""}</div></div>`);
-    fmtIn("#qM");
-    const ok = $("#qOk"); if (!ok) return;
-    ok.onclick = async () => {
+      <div class="db"><div class="note">Cuota de ${esc(money(c.monto, p.moneda))} · vence ${esc(fCorta(c.vence))}</div>
+        <div class="grid2"><label class="f">Fecha de pago<input type="date" id="qF" value="${todayISO()}"></label>
+          ${usd ? `<label class="f">Pagó en<select id="qMon"><option value="ARS" ${monDef === "ARS" ? "selected" : ""}>Pesos (con cotización)</option><option value="USD" ${monDef === "USD" ? "selected" : ""}>Dólares</option></select></label>` : ""}
+          <label class="f" id="qCotL" ${usd && monDef === "ARS" ? "" : "hidden"}>Cotización del dólar<input id="qCot" class="num" inputmode="decimal" placeholder="Ej: 1.450"></label>
+          <label class="f"><span id="qML">Monto cobrado</span><input id="qM" class="num" inputmode="decimal"></label>
+          <label class="f">Entra a<span id="qCwrap"></span></label></div>
+        <div class="note" id="qNota"></div></div>
+      <div class="df"><button class="btn" data-close>Cancelar</button><button class="btn pri" id="qOk">Registrar cobro</button></div></div>`);
+    fmtIn("#qM"); fmtIn("#qCot");
+    const mon = () => $("#qMon") ? $("#qMon").value : (p.moneda || "ARS");
+    const pinta = () => {
+      const m = mon(), ctas = ctasDe(m), enPesos = usd && m === "ARS";
+      $("#qCotL").hidden = !enPesos;
+      $("#qML").textContent = `Monto cobrado (${m === "USD" ? "USD" : "pesos"})`;
+      $("#qCwrap").innerHTML = ctas.length ? selCuentas("qC", (ctas.find(x => x.tipo === "banco") || ctas[0]).id, m) : `<div class="warnbox" style="margin:0">No hay cuentas en ${m}. Creala en Ajustes.</div>`;
+      $("#qOk").disabled = !ctas.length;
+      if (enPesos) { const cot = parseMoney($("#qCot").value); $("#qM").value = cot ? nf.format(Math.round(num(c.monto) * cot)) : ""; }
+      else $("#qM").value = nf.format(c.monto);
+      $("#qNota").textContent = enPesos ? `La cuota de ${money(c.monto, "USD")} se da por cobrada y en caja entran los pesos.` : "Se registra como ingreso en Caja y bancos.";
+    };
+    if ($("#qMon")) $("#qMon").onchange = pinta;
+    $("#qCot").addEventListener("input", () => { const cot = parseMoney($("#qCot").value); if (cot) $("#qM").value = nf.format(Math.round(num(c.monto) * cot)); });
+    pinta();
+    $("#qOk").onclick = async () => {
+      const ok = $("#qOk"), m = mon(), enPesos = usd && m === "ARS";
       const monto = parseMoney($("#qM").value); if (!monto) { toast("Poné el monto"); return; }
+      const cot = enPesos ? parseMoney($("#qCot").value) : null; if (enPesos && !cot) { toast("Poné la cotización del dólar"); return; }
       ok.disabled = true; const movId = "m" + uid(), fecha = $("#qF").value || todayISO(), cuentaId = $("#qC").value;
       try {
-        await guardar("movs", movId, { tipo: "ingreso", fecha, monto, cuentaId, categoria: "Cobro de pagaré", concepto: `Pagaré ${p.firmante || ""} · cuota ${n}/${p.cuotas.length}`, opId: p.opId || null, opNum: p.opNum || null, ref: `pagare:${p._id}:${n}`, creado: new Date().toISOString(), por: S.uid || null });
-        const b = clone(p); delete b._id; b.cuotas = b.cuotas.map(x => x.n === n ? Object.assign(x, { cobro: { fecha, monto, cuentaId, movId } }) : x);
+        await guardar("movs", movId, { tipo: "ingreso", fecha, monto, cuentaId, categoria: "Cobro de pagaré", concepto: `Pagaré ${p.firmante || ""} · cuota ${n}/${p.cuotas.length}${enPesos ? ` (USD ${nf.format(c.monto)} a $${nf.format(cot)})` : ""}`, opId: p.opId || null, opNum: p.opNum || null, ref: `pagare:${p._id}:${n}`, creado: new Date().toISOString(), por: S.uid || null });
+        const cobro = enPesos ? { fecha, monto: num(c.monto), cuentaId, movId, enPesos: true, cotiz: cot, montoPesos: monto } : { fecha, monto, cuentaId, movId };
+        const b = clone(p); delete b._id; b.cuotas = b.cuotas.map(x => x.n === n ? Object.assign(x, { cobro }) : x);
         await guardar("pagares", p._id, b); closeModal(); toast("Cuota cobrada");
       } catch (z) { ok.disabled = false; err(z); }
     };
