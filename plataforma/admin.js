@@ -844,7 +844,7 @@
         <label class="f" style="flex:1 1 140px">Primer vencimiento<input type="date" id="gV" value="${esc((cuotas[0] && cuotas[0].vence) || addMeses(todayISO(), 1))}"></label>
         <button class="btn" id="gGen">${cuotas.length ? "Rearmar cuotas" : "Armar cuotas"}</button></div>
         <div class="note" style="padding:0 14px 10px">Arma cuotas iguales, una por mes. Después podés corregir cada fecha y monto. Si alguna ya se cobró, marcala.</div></div>
-      <div class="card"><div class="scroll"><table class="t"><thead><tr><th>N°</th><th>Vencimiento</th><th class="r">Monto</th><th>Ya cobrada</th></tr></thead><tbody id="gRows"></tbody></table></div></div>
+      <div class="card"><div class="scroll"><table class="t"><thead><tr><th>N°</th><th>Vencimiento</th><th class="r">Monto</th><th>Ya cobrada <button class="lnk" id="gAll" type="button" style="font-size:.75rem;text-transform:none;letter-spacing:0">marcar todas</button></th></tr></thead><tbody id="gRows"></tbody></table></div></div>
       <label class="f">Notas<input id="gNo" value="${esc(p.notas || "")}" placeholder="Opcional: garantía, aval, etc."></label>
       ${ed ? "" : `<div class="row"><button class="btn" id="gFile">Adjuntar pagaré escaneado</button><span class="note" id="gFileN">Sin archivo</span></div>`}</div>
       <div class="df">${ed ? `<button class="btn" id="gDel" style="margin-right:auto">Anular</button>` : ""}<button class="btn" data-close>Cancelar</button><button class="btn pri" id="gOk">Guardar</button></div></div>`);
@@ -856,6 +856,7 @@
       if (cuotas.length && !$("#gT").matches(":focus")) $("#gT").value = nf.format(tot());
     };
     draw();
+    $("#gAll").onclick = () => { const todas = cuotas.every(c => c.cobro); cuotas.forEach(c => { if (c.cobro && c.cobro.movId) return; c.cobro = todas ? null : { fecha: c.vence, monto: c.monto, previo: true }; }); draw(); };
     $("#gGen").onclick = () => {
       const T = parseMoney($("#gT").value), n = Math.max(1, Math.min(120, Math.round(num($("#gN").value)))), v0 = $("#gV").value || todayISO();
       if (!T) { toast("Poné el monto total"); return; }
