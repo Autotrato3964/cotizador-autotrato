@@ -310,7 +310,11 @@
   }
   function vCaja(el) {
     const f = AD.f, cuentas = cfg().cuentas;
-    const movs = AD.movs.filter(m => (!f.mes || mesDe(m.fecha) === f.mes) && (!f.cuenta || m.cuentaId === f.cuenta || m.cuentaDestinoId === f.cuenta))
+    // una transferencia se muestra como egreso de la cuenta de origen e ingreso en la de destino
+    const lineas = AD.movs.flatMap(m => m.tipo !== "transferencia" ? [m] : [
+      Object.assign({}, m, { tipo: "egreso", esTr: true, categoria: "Transferencia entre cuentas", concepto: `Transferencia a ${cuentaNom(m.cuentaDestinoId)}${m.concepto ? " · " + m.concepto : ""}` }),
+      Object.assign({}, m, { tipo: "ingreso", esTr: true, cuentaId: m.cuentaDestinoId, categoria: "Transferencia entre cuentas", concepto: `Transferencia desde ${cuentaNom(m.cuentaId)}${m.concepto ? " · " + m.concepto : ""}` })]);
+    const movs = lineas.filter(m => (!f.mes || mesDe(m.fecha) === f.mes) && (!f.cuenta || m.cuentaId === f.cuenta))
       .sort((a, b) => String(b.fecha).localeCompare(a.fecha) || String(b.creado).localeCompare(a.creado));
     const ing = movs.filter(m => m.tipo === "ingreso").reduce((a, m) => a + num(m.monto), 0);
     const egr = movs.filter(m => m.tipo === "egreso").reduce((a, m) => a + num(m.monto), 0);
@@ -329,8 +333,8 @@
       <div class="kpis"><div class="kpi ok"><small>Ingresos</small><b>${esc(money(ing))}</b></div><div class="kpi neg"><small>Egresos</small><b>${esc(money(egr))}</b></div><div class="kpi"><small>Resultado</small><b>${esc(money(ing - egr))}</b></div></div>
       ${movs.length ? `<div class="card"><div class="scroll"><table class="t"><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Cuenta</th><th>OP</th><th class="r">Monto</th><th>Comp.</th><th></th></tr></thead><tbody>
         ${movs.map(m => { const fi = m.fileId && AD.filesAll.find(x => x._id === m.fileId); return `<tr>
-          <td>${esc(fCorta(m.fecha))}</td><td>${esc(m.concepto || "")}</td><td>${esc(m.tipo === "transferencia" ? "Transferencia" : m.categoria || "")}</td>
-          <td>${esc(m.tipo === "transferencia" ? cuentaNom(m.cuentaId) + " → " + cuentaNom(m.cuentaDestinoId) : cuentaNom(m.cuentaId))}</td>
+          <td>${esc(fCorta(m.fecha))}</td><td>${esc(m.concepto || "")}</td><td>${esc(m.categoria || "")}</td>
+          <td>${esc(cuentaNom(m.cuentaId))}</td>
           <td>${m.opId ? `<button class="lnk" data-open="${esc(m.opId)}">${esc(m.opNum || "")}</button>` : ""}</td>
           <td class="r"><span class="${m.tipo === "ingreso" ? "in" : m.tipo === "egreso" ? "out" : ""}">${m.tipo === "egreso" ? "− " : m.tipo === "ingreso" ? "+ " : ""}${esc(money(m.monto, monCta(m.cuentaId)))}</span></td>
           <td>${fi ? `<button class="lnk" data-fv="${esc(fi._id)}">Ver</button>` : `<button class="btn sm" data-fup="${esc(m._id)}">Subir</button>`}</td>
