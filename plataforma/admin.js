@@ -10,7 +10,7 @@
   const AD = {
     tab: "tablero", cfg: null, movs: [], compagos: [], pagares: [], planes: [], cxp: [], facts: [], liq: {}, pagosAll: {}, rentAll: {}, filesAll: [],
     subs: [], ready: false, pending: false,
-    f: { verPag: "curso", vend: "", mes: "", cuenta: "", qOps: "", estOps: "EN CURSO", soloPend: false, estCxp: "pend", qCxp: "", mesCom: "" }
+    f: { verPag: "", vend: "", mes: "", cuenta: "", qOps: "", estOps: "EN CURSO", soloPend: false, estCxp: "pend", qCxp: "", mesCom: "" }
   };
   window.AD = AD;
   const DEF = {
@@ -804,29 +804,36 @@
     const esteMes = rows.filter(r => mesDe(r.c.vence) === mesH);
     const meses = {}; rows.forEach(r => { (meses[mesDe(r.c.vence)] = meses[mesDe(r.c.vence)] || []).push(r); });
     const lista = AD.pagares.filter(p => !p.anulado).map(p => ({ p, r: resPagare(p) })).filter(x => f.verPag === "curso" ? !x.r.fin : f.verPag === "fin" ? x.r.fin : true).sort((a, b) => String((a.r.prox || {}).vence || "9").localeCompare((b.r.prox || {}).vence || "9"));
-    el.innerHTML = `<div class="kpis">
+    const vista = f.pagVista || "venc";
+    const todos = AD.pagares.filter(p => !p.anulado).map(p => ({ p, r: resPagare(p) }));
+    const nFin = todos.filter(x => x.r.fin).length, nDeuda = todos.filter(x => !x.r.fin && x.r.venc).length, nDia = todos.length - nFin - nDeuda;
+    el.innerHTML = `<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn ${vista === "venc" ? "pri" : ""}" data-pv="venc" ${vista === "venc" ? 'style="background:var(--a-admin);border-color:var(--a-admin)"' : ""}>Vencimientos</button><button class="btn ${vista === "lista" ? "pri" : ""}" data-pv="lista" ${vista === "lista" ? 'style="background:var(--a-admin);border-color:var(--a-admin)"' : ""}>Listado de pagarés (${todos.length})</button><span style="flex:1"></span><button class="btn pri" id="gNew2" style="background:var(--a-admin);border-color:var(--a-admin)">+ Cargar pagaré</button></div>
+      ${vista === "lista" ? `<div class="kpis"><div class="kpi"><small>Pagarés cargados</small><b>${todos.length}</b></div><div class="kpi ok"><small>Cancelados</small><b>${nFin}</b><span class="sm2">pagados completos</span></div><div class="kpi"><small>En curso al día</small><b>${nDia}</b></div><div class="kpi ${nDeuda ? "neg" : "ok"}"><small>Con cuotas vencidas</small><b>${nDeuda}</b><span class="sm2">${nDeuda ? "deben" : "nadie debe"}</span></div></div>` : `<div class="kpis">
         <div class="kpi blue"><small>A cobrar en pagarés</small><b>${Object.entries(porMon).map(([m, v]) => esc(money(v, m))).join(" · ") || esc(money(0))}</b><span class="sm2">${rows.length} cuota${rows.length === 1 ? "" : "s"} pendiente${rows.length === 1 ? "" : "s"}</span></div>
         <div class="kpi"><small>Vencen en ${esc(mesTxt(mesH))}</small><b>${esteMes.length}</b><span class="sm2">${[...new Set(esteMes.map(r => r.p.moneda))].map(m => esc(money(esteMes.filter(r => r.p.moneda === m).reduce((a, r) => a + num(r.c.monto), 0), m))).join(" · ") || "—"}</span></div>
         <div class="kpi ${venc.length ? "neg" : "ok"}"><small>Cuotas vencidas sin cobrar</small><b>${venc.length}</b><span class="sm2">${[...new Set(venc.map(r => r.p.moneda))].map(m => esc(money(venc.filter(r => r.p.moneda === m).reduce((a, r) => a + num(r.c.monto), 0), m))).join(" · ") || "Al día"}</span></div>
-      </div>
-      <div class="card"><h3>Vencimientos por mes <span class="sub">Cuotas sin cobrar</span><span style="flex:1"></span><button class="btn sm pri" id="gNew" style="background:var(--a-admin);border-color:var(--a-admin)">+ Cargar pagaré</button></h3>
+      </div>`}
+      ${vista === "venc" ? `<div class="card"><h3>Vencimientos por mes <span class="sub">Cuotas sin cobrar</span><span style="flex:1"></span><button class="btn sm pri" id="gNew" style="background:var(--a-admin);border-color:var(--a-admin)">+ Cargar pagaré</button></h3>
         ${Object.keys(meses).length ? Object.entries(meses).sort().map(([m, rs]) => `<div style="border-top:1px solid var(--line)"><div class="row sp" style="padding:9px 14px;background:var(--bg)"><b>${esc(mesTxt(m))}${m < mesH ? " · atrasadas" : ""}</b><span class="muted">${[...new Set(rs.map(r => r.p.moneda))].map(mo => esc(money(rs.filter(r => r.p.moneda === mo).reduce((a, r) => a + num(r.c.monto), 0), mo))).join(" · ")}</span></div>
           <div class="scroll"><table class="t"><tbody>${rs.map(r => `<tr><td style="width:100px">${esc(fCorta(r.c.vence))}</td><td><b>${esc(r.p.firmante || r.p.cliente || "")}</b>${r.p.opNum ? ` · <button class="lnk" data-open="${esc(r.p.opId)}">OP ${esc(r.p.opNum)}</button>` : ""}</td><td>Cuota ${r.c.n}/${r.p.cuotas.length}</td>
             <td><span class="chip ${r.est === "Vencida" ? "b" : "w"}">${r.est}</span></td><td class="r"><b>${esc(money(r.c.monto, r.p.moneda))}</b></td><td class="act"><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-gdet="${esc(r.p._id)}" data-gk="${esc(r.p._id)}:${r.c.n}">${AD.pagAbiertoK === r.p._id + ":" + r.c.n ? "Ocultar" : "Detalle"}</button><button class="btn sm" data-cob="${esc(r.p._id)}:${r.c.n}">Cobrar</button></span></td></tr>
-            ${AD.pagAbiertoK === r.p._id + ":" + r.c.n ? `<tr class="det"><td colspan="6" style="background:var(--bg);padding:12px 16px">${detallePagare(r.p)}</td></tr>` : ""}`).join("")}</tbody></table></div></div>`).join("") : `<div class="note" style="padding:14px">No hay cuotas de pagarés pendientes.</div>`}</div>
-      <div class="card"><h3>Pagarés <span class="sub">${AD.pagares.filter(p => !p.anulado).length} cargados</span><span style="flex:1"></span>
+            ${AD.pagAbiertoK === r.p._id + ":" + r.c.n ? `<tr class="det"><td colspan="6" style="background:var(--bg);padding:12px 16px">${detallePagare(r.p)}</td></tr>` : ""}`).join("")}</tbody></table></div></div>`).join("") : `<div class="note" style="padding:14px">No hay cuotas de pagarés pendientes.</div>`}</div>` : ""}
+      ${vista === "lista" ? `<div class="card"><h3>Pagarés <span class="sub">${AD.pagares.filter(p => !p.anulado).length} cargados</span><span style="flex:1"></span>
         <select id="gVer" style="width:auto"><option value="curso" ${f.verPag === "curso" ? "selected" : ""}>En curso</option><option value="fin" ${f.verPag === "fin" ? "selected" : ""}>Cancelados</option><option value="" ${!f.verPag ? "selected" : ""}>Todos</option></select></h3>
-        ${lista.length ? `<div class="scroll"><table class="t"><thead><tr><th>Firmante</th><th>OP</th><th>Moneda</th><th class="r">Total</th><th class="r">Cobrado</th><th class="r">Resta</th><th>Cuotas</th><th>Próximo vto.</th><th>Archivo</th><th></th></tr></thead><tbody>
+        ${lista.length ? `<div class="scroll"><table class="t"><thead><tr><th>Firmante</th><th>OP</th><th>Moneda</th><th class="r">Total</th><th class="r">Cobrado</th><th class="r">Resta</th><th>Cuotas pagadas</th><th>Situación</th><th>Próximo vto.</th><th>Archivo</th><th></th></tr></thead><tbody>
           ${lista.map(({ p, r }) => { const fi = p.fileId && AD.filesAll.find(z => z._id === p.fileId); return `<tr><td><b>${esc(p.firmante || p.cliente || "")}</b>${p.notas ? `<br><small class="muted">${esc(p.notas)}</small>` : ""}</td><td>${p.opId ? `<button class="lnk" data-open="${esc(p.opId)}">${esc(p.opNum)}</button>` : "—"}</td><td>${esc(p.moneda)}</td>
             <td class="r">${esc(money(r.tot, p.moneda))}</td><td class="r">${esc(money(r.cob, p.moneda))}</td><td class="r"><b>${esc(money(r.resta, p.moneda))}</b></td>
-            <td>${p.cuotas.filter(c => c.cobro).length}/${p.cuotas.length}${r.venc ? ` <span class="chip b">${r.venc} venc.</span>` : ""}</td><td>${r.prox ? esc(fCorta(r.prox.vence)) : `<span class="chip g">Cancelado</span>`}</td>
+            <td>${p.cuotas.filter(c => c.cobro).length}/${p.cuotas.length}</td>
+            <td>${r.fin ? `<span class="chip g">Cancelado</span>` : r.venc ? `<span class="chip b">Debe ${r.venc} cuota${r.venc > 1 ? "s" : ""}</span>` : `<span class="chip w">Al día</span>`}</td><td>${r.prox ? esc(fCorta(r.prox.vence)) : `<span class="chip g">Cancelado</span>`}</td>
             <td>${fi ? `<button class="lnk" data-fv="${esc(fi._id)}">Ver</button>` : `<button class="btn sm" data-gup="${esc(p._id)}">Subir</button>`}</td>
             <td class="act"><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-gdet="${esc(p._id)}">${AD.pagAbierto === p._id ? "Ocultar" : "Detalle"}</button><button class="btn sm" data-ged="${esc(p._id)}">Editar</button></span></td></tr>
-            ${AD.pagAbierto === p._id ? `<tr class="det"><td colspan="10" style="background:var(--bg);padding:12px 16px">
-${detallePagare(p)}</td></tr>` : ""}`; }).join("")}</tbody></table></div>` : `<div class="note" style="padding:14px">No hay pagarés para mostrar.</div>`}</div>
+            ${AD.pagAbierto === p._id ? `<tr class="det"><td colspan="11" style="background:var(--bg);padding:12px 16px">
+${detallePagare(p)}</td></tr>` : ""}`; }).join("")}</tbody></table></div>` : `<div class="note" style="padding:14px">No hay pagarés para mostrar.</div>`}</div>` : ""}
       <div class="note">Los pagarés se pueden cargar desde acá o desde la ficha de cada operación (panel de la derecha, "Pagarés").</div>`;
-    el.querySelector("#gNew").onclick = () => modalPagare();
-    el.querySelector("#gVer").onchange = e => { f.verPag = e.target.value; dibujar(); };
+    const gn = el.querySelector("#gNew"); if (gn) gn.onclick = () => modalPagare();
+    el.querySelector("#gNew2").onclick = () => modalPagare();
+    const gv = el.querySelector("#gVer"); if (gv) gv.onchange = e => { f.verPag = e.target.value; dibujar(); };
+    el.querySelectorAll("[data-pv]").forEach(b => b.onclick = () => { f.pagVista = b.dataset.pv; dibujar(); });
     el.onclick = e => {
       const op = e.target.closest("[data-open]"); if (op) { salir(op.dataset.open); return; }
       const fv = e.target.closest("[data-fv]"); if (fv) { const fi = AD.filesAll.find(z => z._id === fv.dataset.fv); if (fi) verArchivo(fi); return; }
