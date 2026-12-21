@@ -65,7 +65,7 @@
   window.subirArchivo = async function (file, meta) {
     const row = await subirBase.apply(this, arguments);
     if (row && CATS.includes(row.cat) && ATDrive.conectado()) setTimeout(() => sincronizar(false).catch(() => {}), 2500);
-    else if (row && CATS.includes(row.cat)) setTimeout(pintar, 500);
+    else if (row && CATS.includes(row.cat)) { setTimeout(pintar, 500); setTimeout(() => toast('Comprobante guardado. Para mandarlo a Drive tocá arriba "Drive: conectar y subir".', 7000), 900); }
     return row;
   };
 
