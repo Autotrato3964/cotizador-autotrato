@@ -826,13 +826,15 @@
     const [fl] = await elegirArchivo(); if (!fl) return;
     try { const row = await subirArchivo(fl, { cat: "Pagaré", opId: p.opId || null, opNum: p.opNum || null }); const b = clone(p); delete b._id; b.fileId = row._id; await guardar("pagares", id, b); toast("Archivo subido"); } catch (x) { toast(x.message || "No se pudo subir", 5000); }
   }
+  const opEtiqueta = o => `OP ${o.num} · ${clean(o.cliente?.nombre)} · ${String(o.fecha || "").slice(0, 4)}`;
   function modalPagare(p, opIdPre) {
     const ed = !!p; const o0 = opById(opIdPre || (p && p.opId));
     p = p ? clone(p) : { opId: opIdPre || "", moneda: (o0 && o0.moneda) || "ARS", firmante: o0 ? clean(o0.cliente?.nombre) : "", cuotas: [], notas: "" };
     let cuotas = clone(p.cuotas || []);
     modal(`<div class="dlg wide"><div class="dh"><b>${ed ? "Editar" : "Cargar"} pagaré</b><button class="x" data-close>×</button></div>
       <div class="db"><div class="grid2">
-        <label class="f">Operación (opcional)${selOps("gO", p.opId || "")}</label>
+        <label class="f">Operación (opcional)<input id="gOq" list="dlOpsAll" autocomplete="off" placeholder="N° de OP o cliente" value="${esc(p.opId && opById(p.opId) ? opEtiqueta(opById(p.opId)) : "")}"><input type="hidden" id="gO" value="${esc(p.opId || "")}"><span class="hint" id="gOinfo"></span>
+          <datalist id="dlOpsAll">${[...S.ops].filter(o => o.estado !== "OP BAJA").sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).map(o => `<option value="${esc(opEtiqueta(o))}">`).join("")}</datalist></label>
         <label class="f">Firmante<input id="gFi" value="${esc(p.firmante || "")}" placeholder="Nombre de quien firma"></label>
         <label class="f">Moneda<select id="gM"><option ${p.moneda === "ARS" ? "selected" : ""}>ARS</option><option ${p.moneda === "USD" ? "selected" : ""}>USD</option></select></label>
       </div>
@@ -867,7 +869,16 @@
       else if (k === "monto") { c.monto = parseMoney(e.target.value); e.target.value = c.monto == null ? "" : nf.format(c.monto); $("#gT").value = nf.format(tot()); }
       else if (k === "cob") c.cobro = e.target.checked ? { fecha: c.vence, monto: c.monto, previo: true } : null;
     });
-    $("#gO").onchange = e => { const o = opById(e.target.value); if (o && !$("#gFi").value) $("#gFi").value = clean(o.cliente?.nombre); if (o) $("#gM").value = o.moneda || "ARS"; };
+    const buscarOp = () => {
+      const q = clean($("#gOq").value); if (!q) { $("#gO").value = ""; $("#gOinfo").textContent = ""; return null; }
+      let o = S.ops.find(x => opEtiqueta(x) === q);
+      if (!o && /^\d+$/.test(q)) { const c = S.ops.filter(x => String(x.num) === q && x.estado !== "OP BAJA").sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))); o = c[0]; }
+      $("#gO").value = o ? o._id : "";
+      $("#gOinfo").textContent = o ? `${clean(o.cliente?.nombre)} · ${clean(o.unidad?.modelo)} · ${fCorta(o.fecha)}${o.importado ? " · planilla " + (o.anioPlanilla || "") : ""}` : "No encontré esa operación";
+      return o;
+    };
+    $("#gOq").oninput = () => { const o = buscarOp(); if (o) { $("#gFi").value = clean(o.cliente?.nombre); $("#gM").value = o.moneda || "ARS"; } };
+    if (p.opId) buscarOp();
     let file = null;
     const gf = $("#gFile"); if (gf) gf.onclick = async () => { const [z] = await elegirArchivo(); if (z) { if (!tipoArchivo(z)) { toast("Formato no admitido: PDF o imagen"); return; } file = z; $("#gFileN").textContent = z.name; } };
     const gd = $("#gDel"); if (gd) gd.onclick = () => { closeModal(); confirmar("Anular pagaré", "El pagaré deja de figurar en los vencimientos. Los cobros que ya pasaron a caja quedan en caja.", async () => { try { const b = clone(p); delete b._id; b.anulado = true; await guardar("pagares", p._id, b); } catch (x) { err(x); } }); };
