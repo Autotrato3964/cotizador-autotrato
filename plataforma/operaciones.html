@@ -10,9 +10,9 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="auth.js?v=1797870736"></script>
-<script src="montos.js?v=1797870736"></script>
-<script src="sb-shim.js?v=1797870736"></script>
+<script src="auth.js?v=1797875958"></script>
+<script src="montos.js?v=1797875958"></script>
+<script src="sb-shim.js?v=1797875958"></script>
 <style>
 .rol-entregas #adSwitch,.rol-entregas [data-sub="rent"],.rol-entregas [data-sub="pagos"],.rol-entregas .adm-only,.rol-entregas [data-del],.rol-entregas [data-fdel],.rol-entregas [data-gdel],.rol-entregas [data-pdel]{display:none!important}
 #atUser{display:flex;gap:8px;align-items:center;margin-left:8px}
@@ -910,10 +910,10 @@ async function guardarOp() {
 /* ================= sub-secciones de la operación ================= */
 function subOp(id) {
   S.unsubOp.forEach(f => { try { f(); } catch {} }); S.unsubOp = [];
-  S.pagos = []; S.rent = null; S.files = []; S.rentDirty = false;
+  S.pagos = []; S.pagosListos = false; S.rent = null; S.files = []; S.rentDirty = false;
   if (!id) return;
   const rer = () => { if (S.view === "op" && S.curId === id) { if (S.sub !== "datos" && !(S.sub === "rent" && S.rentDirty)) renderSub(); renderOpSide(); updSubCounts(); } };
-  S.unsubOp.push(S.db.doc("pagos/" + id).onSnapshot(sn => { S.pagos = sn.exists ? clone(sn.data().items || []) : []; rer(); }, () => {}));
+  S.unsubOp.push(S.db.doc("pagos/" + id).onSnapshot(sn => { S.pagos = sn.exists ? clone(sn.data().items || []) : []; S.pagosListos = true; rer(); }, () => {}));
   S.unsubOp.push(S.db.doc("rent/" + id).onSnapshot(sn => { if (!S.rentDirty) S.rent = sn.exists ? clone(sn.data()) : null; rer(); }, () => {}));
   S.unsubOp.push(S.db.collection("files").where("opId", "==", id).onSnapshot(sn => { S.files = sn.docs.map(d => ({ ...d.data(), _id: d.id })).sort((a, b) => String(b.creado).localeCompare(String(a.creado))); rer(); }, () => {}));
 }
@@ -1053,8 +1053,26 @@ function resumenPagos(o) {
   return { t, totalPagar, pagado, saldo: totalPagar - pagado };
 }
 async function guardarPagos(items) { await S.db.doc("pagos/" + S.curId).set({ opId: S.curId, items, upd: new Date().toISOString() }); S.pagos = items; }
+// el crédito y el usado de la operación se cuentan solos como forma de pago (y se actualizan si cambia el monto)
+let _autoPag = "";
+async function autoCreditoUsado(o) {
+  const t = totales(o), v = o.valores || {}; const items = clone(S.pagos); let cambio = false;
+  const sync = (tipo, monto, extra) => {
+    const i = items.findIndex(p => p.tipo === tipo);
+    if (monto > 0 && i < 0) { items.push(Object.assign({ id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), tipo, monto, fecha: todayISO(), auto: true, creado: new Date().toISOString(), por: S.uid || null }, extra)); cambio = true; }
+    else if (i >= 0 && items[i].auto && monto > 0 && num(items[i].monto) !== monto) { items[i].monto = monto; Object.assign(items[i], extra); cambio = true; }
+    else if (i >= 0 && items[i].auto && !(monto > 0)) { items.splice(i, 1); cambio = true; }
+  };
+  sync("Crédito prendario", t.credito, { detalle: v.banco || "", medio: "Crédito" });
+  sync("Usado en parte de pago", t.usado, { detalle: [nombreAuto(o.usado), o.usado?.dominio].filter(Boolean).join(" · "), medio: "Usado" });
+  if (!cambio) return false;
+  const k = S.curId + JSON.stringify(items.map(p => [p.tipo, p.monto])); if (_autoPag === k) return false; _autoPag = k;
+  try { await guardarPagos(items); return true; } catch (e) { console.warn(e); return false; }
+}
 function renderPagos(el) {
-  const o = opById(S.curId) || S.cur; const mon = o.moneda; const r = resumenPagos(o); const t = r.t;
+  const o = opById(S.curId) || S.cur;
+  if (S.pagosListos === true) autoCreditoUsado(o).then(c => { if (c) renderSub(); });
+  const mon = o.moneda; const r = resumenPagos(o); const t = r.t;
   const pct = r.totalPagar ? Math.min(100, Math.max(0, r.pagado / r.totalPagar * 100)) : 0;
   const items = [...S.pagos].sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
   const plan = [["Reserva", t.reserva], ["Efectivo", t.entrega], ["Crédito prendario" + (o.valores?.banco ? " · " + o.valores.banco : ""), t.credito], ["Usado en parte de pago", t.usado], ["Saldo pendiente", t.saldo]].filter(([, v]) => v);
@@ -1805,12 +1823,12 @@ render();
 ATAuth.requerir("operaciones", "Gestión de operaciones").then(u => { const b = document.getElementById("atUserName"); if (b) b.textContent = u.nombre + " · Salir"; });
 initData();
 </script>
-<script src="admin.js?v=1797870736"></script>
+<script src="admin.js?v=1797875958"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
-<script src="drive.js?v=1797870736"></script>
-<script src="ventas.js?v=1797870736"></script>
-<script src="usados.js?v=1797870736"></script>
-<script src="admin-drive.js?v=1797870736"></script>
-<script src="carpeta.js?v=1797870736"></script>
+<script src="drive.js?v=1797875958"></script>
+<script src="ventas.js?v=1797875958"></script>
+<script src="usados.js?v=1797875958"></script>
+<script src="admin-drive.js?v=1797875958"></script>
+<script src="carpeta.js?v=1797875958"></script>
 </body>
 </html>
