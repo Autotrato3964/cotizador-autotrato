@@ -26,7 +26,7 @@
   const mesTxt = m => { const [y, mm] = String(m).split("-"); return mm ? `${MESES_C[+mm - 1]} ${y}` : m; };
   const money = (n, mon) => fmtMoney(n, mon || "ARS");
   const cfg = () => AD.cfg || DEF;
-  const cuentaNom = id => (cfg().cuentas.find(c => c.id === id) || {}).nombre || "—";
+  const cuentaNom = id => id === "_cliente" ? "Pagó el cliente" : String(id || "").startsWith("_otro:") ? "Pagó " + String(id).slice(6) : (cfg().cuentas.find(c => c.id === id) || {}).nombre || "—";
   const monCta = id => (cfg().cuentas.find(c => c.id === id) || {}).moneda || "ARS";
   function addMeses(iso, k) { const p = String(iso || todayISO()).split("-").map(Number); const d = new Date(Date.UTC(p[0], p[1] - 1 + k, 1)); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(p[2], last)); return d.toISOString().slice(0, 10); }
   const PLATA = ["Efectivo", "Transferencia", "Tarjeta"];
@@ -514,14 +514,26 @@
       <div class="db"><div class="note">${esc(x.concepto || x.categoria || "")} · Total ${esc(money(x.monto))} · Resta ${esc(money(e.resta))}</div>
       <div class="grid2"><label class="f">Fecha<input type="date" id="yF" value="${todayISO()}"></label>
         <label class="f">Monto<input id="yM" class="num" inputmode="decimal" value="${esc(nf.format(e.resta))}"></label>
-        <label class="f">Sale de${selCuentas("yC", (cfg().cuentas.find(c => c.tipo === "banco") || cfg().cuentas[0] || {}).id)}</label></div>
-      <div class="note">Se registra como egreso en Caja y bancos.</div></div>
+        <label class="f">Sale de${selCuentas("yC", (cfg().cuentas.find(c => c.tipo === "banco") || cfg().cuentas[0] || {}).id).replace("</select>", `<option value="_cliente">Pagó el cliente directo al proveedor</option><option value="_otro">Otro (indicar quién)</option></select>`)}</label>
+        <label class="f" id="yQL" hidden>¿Quién pagó?<input id="yQ" placeholder="Ej: María, financiera, otro concesionario"></label></div>
+      <div class="note" id="yNota">Se registra como egreso en Caja y bancos.</div></div>
       <div class="df"><button class="btn" data-close>Cancelar</button><button class="btn pri" id="yOk">Registrar pago</button></div></div>`);
     fmtIn("#yM");
+    $("#yC").onchange = () => { const v = $("#yC").value, ext = v.startsWith("_"); $("#yQL").hidden = v !== "_otro"; $("#yNota").textContent = ext ? "Queda registrado como pagado al proveedor, pero no sale de ninguna caja ni banco de Autotrato." : "Se registra como egreso en Caja y bancos."; };
     $("#yOk").onclick = async () => {
       const monto = parseMoney($("#yM").value); if (!monto) { toast("Poné el monto"); return; }
+      const sel = $("#yC").value;
+      if (sel === "_otro" && !clean($("#yQ").value)) { toast("Indicá quién pagó"); return; }
       const bt = $("#yOk"); bt.disabled = true;
-      const movId = "m" + uid(), fecha = $("#yF").value || todayISO(), cuentaId = $("#yC").value;
+      const movId = "m" + uid(), fecha = $("#yF").value || todayISO(), cuentaId = sel;
+      if (sel.startsWith("_")) {
+        try {
+          const quien = sel === "_cliente" ? "cliente" : clean($("#yQ").value);
+          const b = clone(x); delete b._id; b.pagos = [...(b.pagos || []), { fecha, monto, cuentaId: sel === "_cliente" ? "_cliente" : "_otro:" + quien, externo: true, quien }];
+          await guardar("cxp", x._id, b); closeModal(); toast("Pago registrado");
+        } catch (z) { bt.disabled = false; err(z); }
+        return;
+      }
       try {
         await guardar("movs", movId, { tipo: "egreso", fecha, monto, cuentaId, categoria: x.categoria || "Otros", concepto: `${x.proveedor}${x.concepto ? " · " + x.concepto : ""}`, opId: x.opId || null, opNum: x.opNum || null, ref: `cxp:${x._id}`, fileId: x.fileId || null, creado: new Date().toISOString(), por: S.uid || null });
         const b = clone(x); delete b._id; b.pagos = [...(b.pagos || []), { fecha, monto, cuentaId, movId }];
