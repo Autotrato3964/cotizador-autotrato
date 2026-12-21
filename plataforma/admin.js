@@ -872,7 +872,7 @@
           <div class="kpi"><small>Cobrado</small><b>${esc(money(r.cobrado))}</b></div>
           <div class="kpi"><small>Saldo a cobrar</small><b>${r.total ? esc(money(r.saldo)) : "—"}</b><span class="sm2">${r.total ? "de " + esc(money(r.total)) : ""}</span></div>
           <div class="kpi"><small>Última cuota</small><b>${r.ult ? esc(money(r.ult.monto)) : "—"}</b><span class="sm2">${r.ult ? esc(fCorta(r.ult.fecha)) + " · N° " + esc(r.ult.nCuota || "") : ""}</span></div></div>
-        ${r.pagos.length ? `<details style="padding:0 14px 12px"><summary class="note" style="cursor:pointer">Ver cobros (${r.pagos.length})</summary><div class="scroll"><table class="t"><tbody>${r.pagos.slice().reverse().map(x => `<tr><td>${esc(fCorta(x.fecha))}</td><td>Cuota ${esc(x.nCuota || "")}</td><td>${esc(cuentaNom(x.cuentaId))}</td><td class="r">${esc(money(x.monto))}</td><td>${x.fileId ? `<button class="lnk" data-lfile="${esc(x.fileId)}">Comprobante</button>` : `<span class="muted">sin comprobante</span>`}</td></tr>`).join("")}</tbody></table></div></details>` : ""}</div>`; }).join("") : `<div class="empty">Todavía no cargaste ningún plan propio.</div>`}`;
+        ${r.pagos.length ? `<details style="padding:0 14px 12px"><summary class="note" style="cursor:pointer">Ver cobros (${r.pagos.length})</summary><div class="scroll"><table class="t"><tbody>${r.pagos.slice().reverse().map(x => `<tr><td>${esc(fCorta(x.fecha))}</td><td>Cuota ${esc(x.nCuota || "")}</td><td>${x.historico ? `<span class="muted">registro anterior</span>` : esc(cuentaNom(x.cuentaId))}</td><td class="r">${esc(money(x.monto))}</td><td>${x.fileId ? `<button class="lnk" data-lfile="${esc(x.fileId)}">Comprobante</button>` : `<span class="muted">${x.historico ? "" : "sin comprobante"}</span>`}</td></tr>`).join("")}</tbody></table></div></details>` : ""}</div>`; }).join("") : `<div class="empty">Todavía no cargaste ningún plan propio.</div>`}`;
     el.querySelector("#lNew").onclick = () => modalPlan();
     el.onclick = async e => {
       const pa = e.target.closest("[data-lpay]"); if (pa) { modalPagarPlan(AD.planes.find(z => z._id === pa.dataset.lpay)); return; }
@@ -921,15 +921,26 @@
     modal(`<div class="dlg"><div class="dh"><b>Cobrar cuota · ${esc(p.nombre)}${p.opNum ? " · OP " + esc(p.opNum) : ""}</b><button class="x" data-close>×</button></div>
       <div class="db"><div class="grid2"><label class="f">Cuota N°<input id="zN" type="number" value="${r.pagadas + 1}"></label><label class="f">Fecha del pago<input type="date" id="zF" value="${todayISO()}"></label>
         <label class="f">Monto<input id="zM" class="num" inputmode="decimal" value="${p.montoCuota ? esc(nf.format(p.montoCuota)) : r.ult ? esc(nf.format(r.ult.monto)) : ""}"></label><label class="f">Entra en${selCuentas("zC", (cfg().cuentas.find(c => c.tipo === "banco") || cfg().cuentas[0] || {}).id, "ARS")}</label></div>
-      <div class="row"><button class="btn" id="zFile">Adjuntar comprobante</button><span class="note" id="zFileN">Sin comprobante</span></div>
+      <label class="toggle"><input type="checkbox" id="zHist"> Cuota cobrada antes: solo dejar registro de la fecha (no entra en Caja y bancos)</label>
+      <div class="row" id="zFileRow"><button class="btn" id="zFile">Adjuntar comprobante</button><span class="note" id="zFileN">Sin comprobante</span></div>
       <div class="note">Se registra como ingreso en Caja y bancos (categoría Planes propios) y el comprobante queda también en la carpeta de la operación. Para ponerte al día, cargá cada cuota con la fecha real del pago.</div></div>
       <div class="df"><button class="btn" data-close>Cancelar</button><button class="btn pri" id="zOk">Registrar cobro</button></div></div>`);
     fmtIn("#zM");
     let file = null;
     $("#zFile").onclick = async () => { const [z] = await elegirArchivo(); if (z) { if (!tipoArchivo(z)) { toast("Formato no admitido: PDF o imagen"); return; } file = z; $("#zFileN").textContent = z.name; } };
+    $("#zHist").onchange = e => { $("#zC").closest("label").hidden = e.target.checked; };
     $("#zOk").onclick = async () => {
       const monto = parseMoney($("#zM").value); if (!monto) { toast("Poné el monto"); return; }
       const bt = $("#zOk"); bt.disabled = true; const movId = "m" + uid(), fecha = $("#zF").value || todayISO(), cuentaId = $("#zC").value, nCuota = num($("#zN").value);
+      if ($("#zHist").checked) {
+        try {
+          let fileId = null; if (file) { const row = await subirArchivo(file, { cat: "Comprobante de caja", opId: p.opId || null, opNum: p.opNum || null }); fileId = row._id; }
+          const b = clone(p); delete b._id; b.pagos = [...(b.pagos || []), { fecha, monto, nCuota, historico: true, fileId }];
+          await guardar("planes", p._id, b); closeModal(); toast("Cuota registrada");
+          if (r.pagadas + 1 < num(p.cuotasTotales || 0)) setTimeout(() => { modalPagarPlan(Object.assign({}, b, { _id: p._id })); const h = $("#zHist"); if (h) { h.checked = true; h.onchange({ target: h }); } }, 250);
+        } catch (z) { bt.disabled = false; err(z); }
+        return;
+      }
       try {
         let fileId = null; if (file) { const row = await subirArchivo(file, { cat: "Comprobante de caja", opId: p.opId || null, opNum: p.opNum || null }); fileId = row._id; }
         await guardar("movs", movId, { tipo: "ingreso", fecha, monto, cuentaId, categoria: "Planes propios", concepto: `${p.nombre}${p.opNum ? " (OP " + p.opNum + ")" : ""} · cuota ${nCuota}`, ref: `plan:${p._id}`, opId: p.opId || null, fileId, creado: new Date().toISOString(), por: S.uid || null });
