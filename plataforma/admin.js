@@ -786,6 +786,17 @@
     const prox = (p.cuotas || []).find(c => !c.cobro);
     return { tot, cob, resta: tot - cob, venc, prox, fin: !prox };
   }
+  function detallePagare(p) {
+    const r = resPagare(p);
+    return `<table class="t" style="background:#fff"><thead><tr><th>Cuota</th><th>Vencimiento</th><th class="r">Monto</th><th>Estado</th><th>Fecha de pago</th><th>Cobrado en</th><th class="r">Cobrado</th><th></th></tr></thead><tbody>
+              ${p.cuotas.map(c => { const est = estCuota(c); return `<tr><td>${c.n}/${p.cuotas.length}</td><td>${esc(fCorta(c.vence))}</td><td class="r">${esc(money(c.monto, p.moneda))}</td>
+                <td><span class="chip ${est === "Cobrada" ? "g" : est === "Vencida" ? "b" : "w"}">${est}</span></td>
+                <td>${c.cobro ? esc(fCorta(c.cobro.fecha)) : "—"}</td><td>${c.cobro ? (c.cobro.movId ? esc(cuentaNom(c.cobro.cuentaId)) : `<span class="muted">registro anterior</span>`) : ""}</td>
+                <td class="r">${c.cobro ? esc(money(c.cobro.monto ?? c.monto, p.moneda)) : ""}</td>
+                <td class="act">${c.cobro ? "" : `<button class="btn sm" data-cob="${esc(p._id)}:${c.n}">Cobrar</button>`}</td></tr>`; }).join("")}
+              <tr><td colspan="6"><b>Cobrado</b></td><td class="r"><b>${esc(money(r.cob, p.moneda))}</b></td><td></td></tr>
+              <tr><td colspan="6"><b>Resta</b></td><td class="r"><b>${esc(money(r.resta, p.moneda))}</b></td><td></td></tr></tbody></table>`;
+  }
   function vPagares(el) {
     const f = AD.f, rows = cuotasPag().filter(r => r.est !== "Cobrada");
     const porMon = {}; rows.forEach(r => { porMon[r.p.moneda] = (porMon[r.p.moneda] || 0) + num(r.c.monto); });
@@ -801,7 +812,8 @@
       <div class="card"><h3>Vencimientos por mes <span class="sub">Cuotas sin cobrar</span><span style="flex:1"></span><button class="btn sm pri" id="gNew" style="background:var(--a-admin);border-color:var(--a-admin)">+ Cargar pagaré</button></h3>
         ${Object.keys(meses).length ? Object.entries(meses).sort().map(([m, rs]) => `<div style="border-top:1px solid var(--line)"><div class="row sp" style="padding:9px 14px;background:var(--bg)"><b>${esc(mesTxt(m))}${m < mesH ? " · atrasadas" : ""}</b><span class="muted">${[...new Set(rs.map(r => r.p.moneda))].map(mo => esc(money(rs.filter(r => r.p.moneda === mo).reduce((a, r) => a + num(r.c.monto), 0), mo))).join(" · ")}</span></div>
           <div class="scroll"><table class="t"><tbody>${rs.map(r => `<tr><td style="width:100px">${esc(fCorta(r.c.vence))}</td><td><b>${esc(r.p.firmante || r.p.cliente || "")}</b>${r.p.opNum ? ` · <button class="lnk" data-open="${esc(r.p.opId)}">OP ${esc(r.p.opNum)}</button>` : ""}</td><td>Cuota ${r.c.n}/${r.p.cuotas.length}</td>
-            <td><span class="chip ${r.est === "Vencida" ? "b" : "w"}">${r.est}</span></td><td class="r"><b>${esc(money(r.c.monto, r.p.moneda))}</b></td><td class="act"><button class="btn sm" data-cob="${esc(r.p._id)}:${r.c.n}">Cobrar</button></td></tr>`).join("")}</tbody></table></div></div>`).join("") : `<div class="note" style="padding:14px">No hay cuotas de pagarés pendientes.</div>`}</div>
+            <td><span class="chip ${r.est === "Vencida" ? "b" : "w"}">${r.est}</span></td><td class="r"><b>${esc(money(r.c.monto, r.p.moneda))}</b></td><td class="act"><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-gdet="${esc(r.p._id)}" data-gk="${esc(r.p._id)}:${r.c.n}">${AD.pagAbiertoK === r.p._id + ":" + r.c.n ? "Ocultar" : "Detalle"}</button><button class="btn sm" data-cob="${esc(r.p._id)}:${r.c.n}">Cobrar</button></span></td></tr>
+            ${AD.pagAbiertoK === r.p._id + ":" + r.c.n ? `<tr class="det"><td colspan="6" style="background:var(--bg);padding:12px 16px">${detallePagare(r.p)}</td></tr>` : ""}`).join("")}</tbody></table></div></div>`).join("") : `<div class="note" style="padding:14px">No hay cuotas de pagarés pendientes.</div>`}</div>
       <div class="card"><h3>Pagarés <span class="sub">${AD.pagares.filter(p => !p.anulado).length} cargados</span><span style="flex:1"></span>
         <select id="gVer" style="width:auto"><option value="curso" ${f.verPag === "curso" ? "selected" : ""}>En curso</option><option value="fin" ${f.verPag === "fin" ? "selected" : ""}>Cancelados</option><option value="" ${!f.verPag ? "selected" : ""}>Todos</option></select></h3>
         ${lista.length ? `<div class="scroll"><table class="t"><thead><tr><th>Firmante</th><th>OP</th><th>Moneda</th><th class="r">Total</th><th class="r">Cobrado</th><th class="r">Resta</th><th>Cuotas</th><th>Próximo vto.</th><th>Archivo</th><th></th></tr></thead><tbody>
@@ -811,14 +823,7 @@
             <td>${fi ? `<button class="lnk" data-fv="${esc(fi._id)}">Ver</button>` : `<button class="btn sm" data-gup="${esc(p._id)}">Subir</button>`}</td>
             <td class="act"><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-gdet="${esc(p._id)}">${AD.pagAbierto === p._id ? "Ocultar" : "Detalle"}</button><button class="btn sm" data-ged="${esc(p._id)}">Editar</button></span></td></tr>
             ${AD.pagAbierto === p._id ? `<tr class="det"><td colspan="10" style="background:var(--bg);padding:12px 16px">
-              <table class="t" style="background:#fff"><thead><tr><th>Cuota</th><th>Vencimiento</th><th class="r">Monto</th><th>Estado</th><th>Fecha de pago</th><th>Cobrado en</th><th class="r">Cobrado</th><th></th></tr></thead><tbody>
-              ${p.cuotas.map(c => { const est = estCuota(c); return `<tr><td>${c.n}/${p.cuotas.length}</td><td>${esc(fCorta(c.vence))}</td><td class="r">${esc(money(c.monto, p.moneda))}</td>
-                <td><span class="chip ${est === "Cobrada" ? "g" : est === "Vencida" ? "b" : "w"}">${est}</span></td>
-                <td>${c.cobro ? esc(fCorta(c.cobro.fecha)) : "—"}</td><td>${c.cobro ? (c.cobro.movId ? esc(cuentaNom(c.cobro.cuentaId)) : `<span class="muted">registro anterior</span>`) : ""}</td>
-                <td class="r">${c.cobro ? esc(money(c.cobro.monto ?? c.monto, p.moneda)) : ""}</td>
-                <td class="act">${c.cobro ? "" : `<button class="btn sm" data-cob="${esc(p._id)}:${c.n}">Cobrar</button>`}</td></tr>`; }).join("")}
-              <tr><td colspan="6"><b>Cobrado</b></td><td class="r"><b>${esc(money(r.cob, p.moneda))}</b></td><td></td></tr>
-              <tr><td colspan="6"><b>Resta</b></td><td class="r"><b>${esc(money(r.resta, p.moneda))}</b></td><td></td></tr></tbody></table></td></tr>` : ""}`; }).join("")}</tbody></table></div>` : `<div class="note" style="padding:14px">No hay pagarés para mostrar.</div>`}</div>
+${detallePagare(p)}</td></tr>` : ""}`; }).join("")}</tbody></table></div>` : `<div class="note" style="padding:14px">No hay pagarés para mostrar.</div>`}</div>
       <div class="note">Los pagarés se pueden cargar desde acá o desde la ficha de cada operación (panel de la derecha, "Pagarés").</div>`;
     el.querySelector("#gNew").onclick = () => modalPagare();
     el.querySelector("#gVer").onchange = e => { f.verPag = e.target.value; dibujar(); };
@@ -826,7 +831,10 @@
       const op = e.target.closest("[data-open]"); if (op) { salir(op.dataset.open); return; }
       const fv = e.target.closest("[data-fv]"); if (fv) { const fi = AD.filesAll.find(z => z._id === fv.dataset.fv); if (fi) verArchivo(fi); return; }
       const up = e.target.closest("[data-gup]"); if (up) { subirPagare(up.dataset.gup); return; }
-      const dt = e.target.closest("[data-gdet]"); if (dt) { AD.pagAbierto = AD.pagAbierto === dt.dataset.gdet ? null : dt.dataset.gdet; dibujar(); return; }
+      const dt = e.target.closest("[data-gdet]"); if (dt) {
+        if (dt.dataset.gk) { AD.pagAbiertoK = AD.pagAbiertoK === dt.dataset.gk ? null : dt.dataset.gk; AD.pagAbierto = null; }
+        else { AD.pagAbierto = AD.pagAbierto === dt.dataset.gdet ? null : dt.dataset.gdet; AD.pagAbiertoK = null; }
+        dibujar(); return; }
       const ed = e.target.closest("[data-ged]"); if (ed) { modalPagare(AD.pagares.find(z => z._id === ed.dataset.ged)); return; }
       const cb = e.target.closest("[data-cob]"); if (cb) { const [id, n] = cb.dataset.cob.split(":"); modalCobrarCuota(AD.pagares.find(z => z._id === id), +n); }
     };
