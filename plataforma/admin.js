@@ -844,7 +844,7 @@
         <label class="f" style="flex:1 1 140px">Primer vencimiento<input type="date" id="gV" value="${esc((cuotas[0] && cuotas[0].vence) || addMeses(todayISO(), 1))}"></label>
         <button class="btn" id="gGen">${cuotas.length ? "Rearmar cuotas" : "Armar cuotas"}</button></div>
         <div class="note" style="padding:0 14px 10px">Arma cuotas iguales, una por mes. Después podés corregir cada fecha y monto. Si alguna ya se cobró, marcala.</div></div>
-      <div class="card"><div class="scroll"><table class="t"><thead><tr><th>N°</th><th>Vencimiento</th><th class="r">Monto</th><th>Ya cobrada <button class="lnk" id="gAll" type="button" style="font-size:.75rem;text-transform:none;letter-spacing:0">marcar todas</button></th></tr></thead><tbody id="gRows"></tbody></table></div></div>
+      <div class="card"><div class="scroll"><table class="t"><thead><tr><th>N°</th><th>Vencimiento</th><th class="r">Monto</th><th>Ya cobrada <button class="lnk" id="gAll" type="button" style="font-size:.75rem;text-transform:none;letter-spacing:0">marcar todas</button></th><th>Fecha de pago</th></tr></thead><tbody id="gRows"></tbody></table></div></div>
       <label class="f">Notas<input id="gNo" value="${esc(p.notas || "")}" placeholder="Opcional: garantía, aval, etc."></label>
       ${ed ? "" : `<div class="row"><button class="btn" id="gFile">Adjuntar pagaré escaneado</button><span class="note" id="gFileN">Sin archivo</span></div>`}</div>
       <div class="df">${ed ? `<button class="btn" id="gDel" style="margin-right:auto">Anular</button>` : ""}<button class="btn" data-close>Cancelar</button><button class="btn pri" id="gOk">Guardar</button></div></div>`);
@@ -852,7 +852,8 @@
     const tot = () => cuotas.reduce((a, c) => a + num(c.monto), 0);
     const draw = () => {
       $("#gRows").innerHTML = cuotas.map((c, i) => `<tr data-i="${i}"><td>${c.n}</td><td><input type="date" data-k="vence" value="${esc(c.vence)}"></td><td><input class="num" data-k="monto" value="${c.monto == null ? "" : esc(nf.format(c.monto))}" style="text-align:right"></td>
-        <td>${c.cobro && c.cobro.movId ? `<span class="chip g">Cobrada ${esc(fCorta(c.cobro.fecha))}</span>` : `<input type="checkbox" data-k="cob" ${c.cobro ? "checked" : ""} style="width:auto">`}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Poné el monto, la cantidad de cuotas y el primer vencimiento, y tocá "Armar cuotas".</td></tr>`;
+        <td>${c.cobro && c.cobro.movId ? `<span class="chip g">Cobrada ${esc(fCorta(c.cobro.fecha))}</span>` : `<input type="checkbox" data-k="cob" ${c.cobro ? "checked" : ""} style="width:auto">`}</td>
+        <td>${c.cobro && !c.cobro.movId ? `<input type="date" data-k="fpago" value="${esc(c.cobro.fecha || "")}">` : c.cobro ? esc(fCorta(c.cobro.fecha)) : `<span class="muted">—</span>`}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Poné el monto, la cantidad de cuotas y el primer vencimiento, y tocá "Armar cuotas".</td></tr>`;
       if (cuotas.length && !$("#gT").matches(":focus")) $("#gT").value = nf.format(tot());
     };
     draw();
@@ -868,7 +869,8 @@
       const tr = e.target.closest("tr[data-i]"); if (!tr) return; const c = cuotas[+tr.dataset.i], k = e.target.dataset.k;
       if (k === "vence") c.vence = e.target.value;
       else if (k === "monto") { c.monto = parseMoney(e.target.value); e.target.value = c.monto == null ? "" : nf.format(c.monto); $("#gT").value = nf.format(tot()); }
-      else if (k === "cob") c.cobro = e.target.checked ? { fecha: c.vence, monto: c.monto, previo: true } : null;
+      else if (k === "cob") { c.cobro = e.target.checked ? { fecha: c.vence, monto: c.monto, previo: true } : null; draw(); }
+      else if (k === "fpago" && c.cobro) c.cobro.fecha = e.target.value || c.vence;
     });
     const buscarOp = () => {
       const q = clean($("#gOq").value); if (!q) { $("#gO").value = ""; $("#gOinfo").textContent = ""; return null; }
