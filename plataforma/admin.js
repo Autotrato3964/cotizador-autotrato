@@ -369,17 +369,20 @@
     const c = cfg();
     modal(`<div class="dlg"><div class="dh"><b>${tipo === "transferencia" ? "Transferencia entre cuentas" : "Nuevo movimiento"}</b><button class="x" data-close>×</button></div>
       <div class="db"><div class="grid2">
-        ${tipo === "transferencia" ? "" : `<label class="f">Tipo<select id="mT"><option value="egreso" ${tipo === "egreso" ? "selected" : ""}>Egreso (sale plata)</option><option value="ingreso" ${tipo === "ingreso" ? "selected" : ""}>Ingreso (entra plata)</option></select></label>`}
+        ${tipo === "transferencia" ? "" : `<label class="f">Tipo<select id="mT"><option value="egreso" ${tipo === "egreso" ? "selected" : ""}>Egreso (sale plata)</option><option value="ingreso" ${tipo === "ingreso" ? "selected" : ""}>Ingreso (entra plata)</option><option value="transferencia">Transferencia entre cuentas</option></select></label>`}
         <label class="f">Fecha<input type="date" id="mF" value="${todayISO()}"></label>
         <label class="f">Monto<input id="mM" class="num" inputmode="decimal"></label>
         <label class="f">${tipo === "transferencia" ? "Desde" : "Cuenta"}${selCuentas("mC", c.cuentas[0]?.id)}</label>
-        ${tipo === "transferencia" ? `<label class="f">Hacia${selCuentas("mD", c.cuentas[1]?.id)}</label>` : `<label class="f">Categoría<select id="mK"></select></label>`}
+        ${tipo === "transferencia" ? `<label class="f">Hacia${selCuentas("mD", c.cuentas[1]?.id)}</label>` : `<label class="f" id="mKL">Categoría<select id="mK"></select></label><label class="f" id="mDL" hidden>Hacia${selCuentas("mD", c.cuentas[1]?.id)}</label>`}
       </div>
       <label class="f">Concepto<input id="mX" placeholder="${tipo === "transferencia" ? "Ej: depósito de efectivo" : "Ej: pago de luz, cobro de seña…"}"></label>
-      ${tipo === "transferencia" ? "" : `<label class="f">Operación relacionada (opcional)${selOps("mO", "")}</label>`}
+      ${tipo === "transferencia" ? "" : `<label class="f" id="mOL">Operación relacionada (opcional)${selOps("mO", "")}</label>`}
       <div class="row"><button class="btn" id="mFile">Adjuntar comprobante</button><span class="note" id="mFileN">Sin comprobante</span></div></div>
       <div class="df"><button class="btn" data-close>Cancelar</button><button class="btn pri" id="mOk">Guardar</button></div></div>`);
-    const syncK = () => { const k = $("#mK"); if (!k) return; const t = $("#mT").value; k.innerHTML = (t === "ingreso" ? c.catIngreso : c.catEgreso).map(x => `<option>${esc(x)}</option>`).join(""); };
+    const syncK = () => { const k = $("#mK"); if (!k) return; const t = $("#mT").value;
+      const tr = t === "transferencia"; $("#mKL").hidden = tr; $("#mDL").hidden = !tr; $("#mOL").hidden = tr;
+      $("#mC").closest("label").firstChild.textContent = tr ? "Desde" : "Cuenta";
+      if (tr) return; k.innerHTML = (t === "ingreso" ? c.catIngreso : c.catEgreso).map(x => `<option>${esc(x)}</option>`).join(""); };
     if ($("#mT")) { $("#mT").onchange = syncK; syncK(); }
     fmtIn("#mM");
     let file = null;
@@ -388,8 +391,8 @@
       const monto = parseMoney($("#mM").value); if (!monto) { toast("Poné el monto"); return; }
       const t = $("#mT") ? $("#mT").value : "transferencia";
       if (t === "transferencia" && $("#mC").value === $("#mD").value) { toast("Elegí dos cuentas distintas"); return; }
-      const opId = $("#mO") ? $("#mO").value : ""; const o = opId && opById(opId);
-      const b = { tipo: t, fecha: $("#mF").value || todayISO(), monto, cuentaId: $("#mC").value, cuentaDestinoId: t === "transferencia" ? $("#mD").value : null, categoria: $("#mK") ? $("#mK").value : "", concepto: $("#mX").value.trim(), opId: opId || null, opNum: o ? o.num : null, creado: new Date().toISOString(), por: S.uid || null };
+      const opId = $("#mO") && t !== "transferencia" ? $("#mO").value : ""; const o = opId && opById(opId);
+      const b = { tipo: t, fecha: $("#mF").value || todayISO(), monto, cuentaId: $("#mC").value, cuentaDestinoId: t === "transferencia" ? $("#mD").value : null, categoria: t === "transferencia" ? "" : ($("#mK") ? $("#mK").value : ""), concepto: $("#mX").value.trim(), opId: opId || null, opNum: o ? o.num : null, creado: new Date().toISOString(), por: S.uid || null };
       const bt = $("#mOk"); bt.disabled = true;
       try {
         if (file) { const row = await subirArchivo(file, { cat: "Comprobante de caja", opId: b.opId, opNum: b.opNum }); b.fileId = row._id; }
