@@ -339,7 +339,7 @@
           <td>${m.opId ? `<button class="lnk" data-open="${esc(m.opId)}">${esc(m.opNum || "")}</button>` : ""}</td>
           <td class="r"><span class="${m.tipo === "ingreso" ? "in" : m.tipo === "egreso" ? "out" : ""}">${m.tipo === "egreso" ? "− " : m.tipo === "ingreso" ? "+ " : ""}${esc(money(m.monto, monCta(m.cuentaId)))}</span></td>
           <td>${fi ? `<button class="lnk" data-fv="${esc(fi._id)}">Ver</button>` : `<button class="btn sm" data-fup="${esc(m._id)}">Subir</button>`}</td>
-          <td class="act"><button class="x" data-del="${esc(m._id)}" title="Eliminar">×</button></td></tr>`; }).join("")}
+          <td class="act"><span class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-medit="${esc(m._id)}">Editar</button><button class="x" data-del="${esc(m._id)}" title="Eliminar">×</button></span></td></tr>`; }).join("")}
       </tbody></table></div></div>` : `<div class="empty">No hay movimientos ${f.mes ? "en " + esc(mesTxt(f.mes)) : ""}.</div>`}`;
     el.querySelector("#cMes").onchange = e => { f.mes = e.target.value; dibujar(); };
     el.querySelector("#cCta").onchange = e => { f.cuenta = e.target.value; dibujar(); };
@@ -352,7 +352,46 @@
       const op = e.target.closest("[data-open]"); if (op) { salir(op.dataset.open); return; }
       const fv = e.target.closest("[data-fv]"); if (fv) { const fi = AD.filesAll.find(x => x._id === fv.dataset.fv); if (fi) verArchivo(fi); return; }
       const up = e.target.closest("[data-fup]"); if (up) { subirA("movs", up.dataset.fup, "Comprobante de caja"); return; }
+      const me = e.target.closest("[data-medit]"); if (me) { modalEditMov(AD.movs.find(x => x._id === me.dataset.medit)); return; }
       const d = e.target.closest("[data-del]"); if (d) { confirmar("Eliminar movimiento", "Se elimina el movimiento de caja. Si vino de un cobro o de un pago, vas a poder volver a pasarlo.", async () => { try { await borrar("movs", d.dataset.del); } catch (x) { err(x); } }); }
+    };
+  }
+  /* editar un movimiento de caja (y lo que esté vinculado: pago a proveedor, cuota de plan o de pagaré) */
+  function modalEditMov(m) {
+    if (!m) return; const c = cfg(), tr = m.tipo === "transferencia";
+    const cats = t => { const l = t === "ingreso" ? c.catIngreso : c.catEgreso; return l.includes(m.categoria) || !m.categoria ? l : [m.categoria, ...l]; };
+    const opsTodas = [...S.ops].filter(o => o.estado !== "OP BAJA").sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    modal(`<div class="dlg"><div class="dh"><b>Editar movimiento</b><button class="x" data-close>×</button></div>
+      <div class="db"><div class="grid2">
+        <label class="f">Tipo<select id="eT" ${tr ? "disabled" : ""}>${tr ? `<option>Transferencia entre cuentas</option>` : `<option value="egreso" ${m.tipo === "egreso" ? "selected" : ""}>Egreso (sale plata)</option><option value="ingreso" ${m.tipo === "ingreso" ? "selected" : ""}>Ingreso (entra plata)</option>`}</select></label>
+        <label class="f">Fecha<input type="date" id="eF" value="${esc(m.fecha || "")}"></label>
+        <label class="f">Monto<input id="eM" class="num" inputmode="decimal" value="${esc(nf.format(num(m.monto)))}"></label>
+        <label class="f">${tr ? "Desde" : "Cuenta"}${selCuentas("eC", m.cuentaId)}</label>
+        ${tr ? `<label class="f">Hacia${selCuentas("eD", m.cuentaDestinoId)}</label>` : `<label class="f">Categoría<select id="eK"></select></label>`}
+        <label class="f full">Concepto<input id="eX" value="${esc(m.concepto || "")}"></label>
+        ${tr ? "" : `<label class="f full">Operación relacionada<select id="eO"><option value="">Sin operación</option>${opsTodas.map(o => `<option value="${esc(o._id)}" ${o._id === m.opId ? "selected" : ""}>OP ${esc(o.num)} · ${esc(clean(o.cliente?.nombre))} · ${esc(String(o.fecha || "").slice(0, 4))}</option>`).join("")}</select></label>`}
+      </div>${m.ref || m.movVinculado ? `<div class="note">Este movimiento viene de un pago o cobro registrado: al guardar también se corrigen la fecha, el monto y la cuenta allá.</div>` : ""}</div>
+      <div class="df"><button class="btn" data-close>Cancelar</button><button class="btn pri" id="eOk">Guardar cambios</button></div></div>`);
+    fmtIn("#eM");
+    const syncK = () => { const k = $("#eK"); if (!k) return; const t = $("#eT").value; k.innerHTML = cats(t).map(x => `<option ${x === m.categoria ? "selected" : ""}>${esc(x)}</option>`).join(""); };
+    if (!tr) { $("#eT").onchange = syncK; syncK(); }
+    $("#eOk").onclick = async () => {
+      const monto = parseMoney($("#eM").value); if (!monto) { toast("Poné el monto"); return; }
+      const fecha = $("#eF").value || m.fecha, cuentaId = $("#eC").value;
+      if (tr && cuentaId === $("#eD").value) { toast("Elegí dos cuentas distintas"); return; }
+      const b = clone(m); delete b._id;
+      Object.assign(b, { fecha, monto, cuentaId, concepto: clean($("#eX").value), editado: new Date().toISOString(), editadoPor: S.uid || null });
+      if (tr) b.cuentaDestinoId = $("#eD").value;
+      else { b.tipo = $("#eT").value; b.categoria = $("#eK").value; const oid = $("#eO").value; b.opId = oid || null; b.opNum = oid ? (opById(oid) || {}).num || null : null; }
+      const bt = $("#eOk"); bt.disabled = true;
+      try {
+        await guardar("movs", m._id, b);
+        // lo vinculado
+        for (const x of AD.cxp) if ((x.pagos || []).some(p => p.movId === m._id)) { const nb = clone(x); delete nb._id; nb.pagos = nb.pagos.map(p => p.movId === m._id ? Object.assign(p, { fecha, monto, cuentaId }) : p); await guardar("cxp", x._id, nb); }
+        for (const x of AD.planes) if ((x.pagos || []).some(p => p.movId === m._id)) { const nb = clone(x); delete nb._id; nb.pagos = nb.pagos.map(p => p.movId === m._id ? Object.assign(p, { fecha, monto, cuentaId }) : p); await guardar("planes", x._id, nb); }
+        for (const x of AD.pagares) if ((x.cuotas || []).some(q => q.cobro && q.cobro.movId === m._id)) { const nb = clone(x); delete nb._id; nb.cuotas = nb.cuotas.map(q => q.cobro && q.cobro.movId === m._id ? Object.assign(q, { cobro: Object.assign(q.cobro, q.cobro.enPesos ? { fecha, cuentaId, montoPesos: monto } : { fecha, cuentaId, monto }) }) : q); await guardar("pagares", x._id, nb); }
+        closeModal(); toast("Movimiento actualizado");
+      } catch (z) { bt.disabled = false; err(z); }
     };
   }
   async function subirA(col, id, cat) {
