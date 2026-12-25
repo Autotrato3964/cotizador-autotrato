@@ -367,7 +367,7 @@ document.addEventListener('DOMContentLoaded',lgVerificar);
         <div class="f"><label>¿Es titular?</label>
           <select id="us-titular"><option value="">—</option><option>SI</option><option>NO</option></select>
         </div>
-        <div class="f"><label>KM</label><input type="number" id="us-km" placeholder="0"></div>
+        <div class="f"><label>KM</label><input type="text" inputmode="decimal" data-miles id="us-km" placeholder="0"></div>
         <div class="f"><label>¿Fue Taxi?</label>
           <select id="us-taxi"><option value="">—</option><option>SI</option><option>NO</option><option>NS/NC</option></select>
         </div>
@@ -423,32 +423,32 @@ document.addEventListener('DOMContentLoaded',lgVerificar);
       <div class="sub-t" style="color:var(--pink-dark);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-bottom:11px;">Cotización del Usado</div>
       <div class="g3">
         <div class="f"><label>Valor InfoAuto ($)</label>
-          <input type="number" id="v-infoauto" placeholder="0" oninput="calcUsado()" class="key-input">
+          <input type="text" inputmode="decimal" data-miles id="v-infoauto" placeholder="0" oninput="calcUsado()" class="key-input">
         </div>
         <div class="f"><label>Valor Mercado Libre ($)</label>
-          <input type="number" id="v-ml" placeholder="0" oninput="calcUsado()">
+          <input type="text" inputmode="decimal" data-miles id="v-ml" placeholder="0" oninput="calcUsado()">
         </div>
         <div class="f"><label>Link Mercado Libre</label>
           <input type="url" id="v-ml-link" placeholder="https://auto.mercadolibre.com.ar/...">
         </div>
         <div class="f"><label>Valor MarketPlace ($)</label>
-          <input type="number" id="v-mktp" placeholder="0" oninput="calcUsado()">
+          <input type="text" inputmode="decimal" data-miles id="v-mktp" placeholder="0" oninput="calcUsado()">
         </div>
         <div class="f"><label>Link MarketPlace</label>
           <input type="url" id="v-mktp-link" placeholder="https://www.facebook.com/marketplace/...">
         </div>
         <div class="f"><label>Valor Mercado Cotizador ($)</label>
-          <input type="number" id="v-cotiz" placeholder="0" oninput="calcUsado()">
+          <input type="text" inputmode="decimal" data-miles id="v-cotiz" placeholder="0" oninput="calcUsado()">
         </div>
         <div class="f"><label>Valor Cotizador On Line ($)</label>
-          <input type="number" id="v-online" placeholder="0" oninput="calcUsado()">
+          <input type="text" inputmode="decimal" data-miles id="v-online" placeholder="0" oninput="calcUsado()">
         </div>
       </div>
       <div class="cr-box" id="res-usado"></div>
       <div class="dvd"></div>
       <div class="f" style="max-width:340px">
         <label>Valor acordado con el cliente ($)</label>
-        <input type="number" id="v-acordado" placeholder="Completar a mano" oninput="calcCotiz()" class="key-input">
+        <input type="text" inputmode="decimal" data-miles id="v-acordado" placeholder="Completar a mano" oninput="calcCotiz()" class="key-input">
       </div>
     </div>
   </div>
@@ -496,7 +496,7 @@ document.addEventListener('DOMContentLoaded',lgVerificar);
         <select id="sol-modelo"><option value="">Elegí marca primero</option></select>
       </div>
       <div class="f"><label>Versión</label><input type="text" id="sol-ver"></div>
-      <div class="f"><label>KM</label><input type="number" id="sol-km" placeholder="0"></div>
+      <div class="f"><label>KM</label><input type="text" inputmode="decimal" data-miles id="sol-km" placeholder="0"></div>
       <div class="f"><label>Transmisión</label>
         <select id="sol-trans"><option>MANUAL</option><option>AUTOMATICA</option></select>
       </div>
@@ -510,7 +510,7 @@ document.addEventListener('DOMContentLoaded',lgVerificar);
     <div class="g2" style="margin-bottom:14px">
       <div class="f">
         <label>💰 Precio Lista Unidad Requerida ($)</label>
-        <input type="number" id="precio-unidad" placeholder="0" oninput="calcCotiz()" class="key-input">
+        <input type="text" inputmode="decimal" data-miles id="precio-unidad" placeholder="0" oninput="calcCotiz()" class="key-input">
       </div>
       <div class="f"><label>Cliente (nombre para el resumen)</label>
         <input type="text" id="cliente-display" placeholder="Se toma del titular automáticamente">
@@ -540,23 +540,23 @@ document.addEventListener('DOMContentLoaded',lgVerificar);
         </div>
         <div class="f">
           <label>Crédito a Solicitar ($) <span style="font-weight:400;text-transform:none">(completar si hay crédito)</span></label>
-          <input type="number" id="monto-cred" placeholder="Dejar vacío si no hay crédito" oninput="calcCotiz()" class="key-input">
+          <input type="text" inputmode="decimal" data-miles id="monto-cred" placeholder="Dejar vacío si no hay crédito" oninput="calcCotiz()" class="key-input">
         </div>
         <div class="f"><label>Quebranto crédito ($) <small style="text-transform:none;font-weight:400">(auto si no completás)</small></label>
-          <input type="number" id="quebr" placeholder="Auto según banco" oninput="calcCotiz()">
+          <input type="text" inputmode="decimal" data-miles id="quebr" placeholder="Auto según banco" oninput="calcCotiz()">
         </div>
         <div class="f"><label>Cuotas</label>
           <select id="cuotas" onchange="calcCotiz()"><option value="">—</option></select>
         </div>
         <div class="f"><label>Monto por Cuota ($)</label>
-          <input type="number" id="monto-cuota" placeholder="0" oninput="calcCotiz()">
+          <input type="text" inputmode="decimal" data-miles id="monto-cuota" placeholder="0" oninput="calcCotiz()">
         </div>
       </div>
       <!-- ENTREGA EFECTIVO debajo de crédito -->
       <div class="dvd"></div>
       <div class="f" style="max-width:340px">
         <label>6 — Entrega Efectivo (monto total incluida reserva) ($)</label>
-        <input type="number" id="efect-input" placeholder="0 si no hay entrega" oninput="calcCotiz()" class="key-input" style="background:#fffde7;">
+        <input type="text" inputmode="decimal" data-miles id="efect-input" placeholder="0 si no hay entrega" oninput="calcCotiz()" class="key-input" style="background:#fffde7;">
       </div>
     </div>
 
@@ -702,7 +702,21 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 
 const $=id=>document.getElementById(id);
-const v=id=>parseFloat($(id)?.value)||0;
+/* números con puntos de miles: "36.400.000" → 36400000 (también acepta "1234,5") */
+function parseNum(x){ x=String(x==null?'':x).trim().replace(/[^\d.,-]/g,''); if(!x) return 0;
+  if(x.includes(',')) x=x.replace(/\./g,'').replace(',','.'); else if(/^-?\d{1,3}(\.\d{3})+$/.test(x)) x=x.replace(/\./g,'');
+  const n=parseFloat(x); return isNaN(n)?0:n; }
+function fmtMiles(n){ if(n===''||n==null) return ''; const [e,d]=String(n).split('.'); return e.replace(/\B(?=(\d{3})+(?!\d))/g,'.')+(d?','+d:''); }
+function fmtInputMiles(el){ const raw=el.value; if(raw==='') return; const pos=el.selectionStart, antes=raw.slice(0,pos).replace(/\D/g,'').length;
+  const coma=raw.indexOf(','); const ent=(coma>=0?raw.slice(0,coma):raw).replace(/\D/g,''); const dec=coma>=0?raw.slice(coma+1).replace(/\D/g,'').slice(0,2):null;
+  const nuevo=(ent?ent.replace(/^0+(?=\d)/,'').replace(/\B(?=(\d{3})+(?!\d))/g,'.'):(dec!==null?'0':''))+(dec!==null?','+dec:'');
+  if(nuevo===raw) return; el.value=nuevo;
+  if(document.activeElement===el){ let i=0,dig=0; while(i<nuevo.length&&dig<antes){ if(/\d/.test(nuevo[i])) dig++; i++; } try{el.setSelectionRange(i,i);}catch(e){} } }
+function fmtTodosMiles(){ document.querySelectorAll('input[data-miles]').forEach(el=>{ if(el.value!=='' && document.activeElement!==el) el.value=fmtMiles(parseNum(el.value)); }); }
+document.addEventListener('DOMContentLoaded',()=>setTimeout(fmtTodosMiles,300));
+document.addEventListener('input',e=>{ if(e.target.matches&&e.target.matches('input[data-miles]')) fmtInputMiles(e.target); },true);
+document.addEventListener('focusout',e=>{ if(e.target.matches&&e.target.matches('input[data-miles]')&&e.target.value!=='') e.target.value=fmtMiles(parseNum(e.target.value)); },true);
+const v=id=>parseNum($(id)?.value);
 // Monto a integrar manual
 function montoManualVal(){const x=($('monto-manual')||{}).value;if(x===undefined||x==='')return null;const n=parseFloat(x);return isNaN(n)?null:n;}
 function resetMontoManual(){$('monto-manual').value='';actualizarResumen(lastData);}
@@ -950,7 +964,7 @@ async function exportarExcel(){
   const nombre = (g('tit-nombre')||'AutoTrato').replace(/\s+/g,'_');
   const fecha = new Date().toLocaleDateString('es-AR').replace(/[/]/g,'-');
   const nombreArchivo = 'Cotizacion_'+nombre+'_'+fecha+'.xlsx';
-  const n = id => parseFloat(document.getElementById(id)?.value)||0;
+  const n = id => parseNum(document.getElementById(id)?.value);
 
   const btn = document.querySelector('[onclick="exportarExcel()"]');
   if(btn){ btn.textContent='⏳ Generando...'; btn.disabled=true; }
@@ -1450,7 +1464,7 @@ async function generarXlsxPuro(plantillaB64, cambios){
 function recopilarCambiosExcel(g, provEl, retEl) {
   const provText = provEl ? provEl.options[provEl.selectedIndex]?.text.replace(/\s*\(.*\)/,'').trim() : '';
   const retText = retEl ? retEl.options[retEl.selectedIndex]?.text.split(' ')[0] : '';
-  const n = id => parseFloat(document.getElementById(id)?.value)||0;
+  const n = id => parseNum(document.getElementById(id)?.value);
 
   const cambios = {};
   const ss = (coord,id) => { const v=g(id); if(v) cambios[coord]=v; };
@@ -1675,6 +1689,7 @@ function cargarPresupuesto(key){
   if(!guardados[key]) return;
   if(!confirm('¿Cargar presupuesto de ' + guardados[key].nombre + '? Se van a reemplazar los datos actuales.')) return;
   cargarDatos(guardados[key].datos);
+  fmtTodosMiles();
   presupuestoActivoKey = key;
   mostrarBannerActivo(guardados[key].nombre);
   // Cerrar panel
@@ -1752,7 +1767,7 @@ function mostrarFormal(){
     const usMarca = $('us-marca').value;
     const usModelo = $('us-modelo').value;
     const usAno = $('us-ano').value;
-    const usKm = $('us-km').value;
+    const usKm = $('us-km').value ? fmtMiles(parseNum($('us-km').value)) : '';
     const usColor = $('us-color').value;
     usadoLine = `<p><strong>Vehículo a entregar/consignar:</strong> ${[usMarca, usModelo, usAno, usKm?usKm+'km':'', usColor].filter(Boolean).join(' ')} — Valor acordado: ${fmt(usado)}</p>`;
   }
@@ -1910,7 +1925,7 @@ function iaSelectModel(codia, desc, el){
 
 function iaSetPrice(precio, desc, anio){
   const el = document.getElementById('v-infoauto');
-  if(el){ el.value = Math.round(precio * 1000); calcUsado(); }
+  if(el){ el.value = fmtMiles(Math.round(precio * 1000)); calcUsado(); }
   const resEl = document.getElementById('ia-results');
   if(resEl) resEl.style.display='none';
   const searchEl = document.getElementById('ia-search');
