@@ -39,10 +39,10 @@
     const cargando = cargar();
 
     const split = path => { const p = path.split("/"); return { col: p[0], id: p[1] }; };
-    const coll = path => {
-      const q = { path, _w: [], _o: null,
-        where(f, op, v) { const c = Object.assign({}, q); c._w = [...q._w, [f, op, v]]; return c; },
-        orderBy(f, d) { const c = Object.assign({}, q); c._o = [f, d]; return c; },
+    const coll = (path, w = [], o = null) => {
+      const q = { path, _w: w, _o: o,
+        where(f, op, v) { return coll(path, [...w, [f, op, v]], o); },
+        orderBy(f, d) { return coll(path, w, [f, d]); },
         limit() { return q; },
         async get() { await cargando; return run(q); },
         onSnapshot(next, onErr) {

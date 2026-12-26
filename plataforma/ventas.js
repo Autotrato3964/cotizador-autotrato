@@ -224,7 +224,7 @@
     const o = opById(opId); let n = 0;
     const ya = {}; for (const k of ["comercial", "legales", "gestoria"]) ya[k] = await nombresEn(sy.folders[k]);
     // archivos de la carpeta de la OP
-    const files = S.curId === opId ? S.files : [];
+    const files = S.curId === opId ? S.files.filter(f => f.opId === opId) : [];
     for (const f of files) {
       const k = "file:" + f._id; if (sy.items[k]) continue;
       try {
@@ -268,7 +268,7 @@
     const buf = await (await fetch("check-plantilla.xlsx?v=2")).arrayBuffer();
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf);
     const ws = wb.worksheets[0];
-    const files = S.curId === opId ? S.files : [];
+    const files = S.curId === opId ? S.files.filter(f => f.opId === opId) : [];
     const urlFile = f => sy.items["file:" + f._id] ? "https://drive.google.com/file/d/" + sy.items["file:" + f._id] + "/view" : null;
     const link = cat => { const f = files.find(x => x.cat === cat && urlFile(x)); return f ? { text: f.name, hyperlink: urlFile(f) } : null; };
     const hay = cat => files.some(x => x.cat === cat);

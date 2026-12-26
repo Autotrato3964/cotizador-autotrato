@@ -46,8 +46,8 @@
     const cfg = (window.S && S.cfg) || {};
     let id = idSheet((cfg.planillas || {})[anio]);
     if (!id) {
-      const carpeta = ATDrive.idDeLink(cfg.planillasCarpeta || "");
-      if (!carpeta) throw new Error(`no hay planilla de ${anio} configurada en Ajustes`);
+      const carpeta = ATDrive.idDeLink(cfg.planillasCarpeta || "") || "1TPsUZpignUOkY_pQCjads1qNGBiDXzpM";
+      if (!carpeta) throw new Error(`no encontré la planilla ${anio}: pegá su link en Ajustes`);
       const q = `'${carpeta}' in parents and name='OPERACIONES GENERALES ${anio}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`;
       const r = await ATDrive.api("files?fields=files(id)&includeItemsFromAllDrives=true&corpora=allDrives&q=" + encodeURIComponent(q));
       if (r.files && r.files.length) id = r.files[0].id;
