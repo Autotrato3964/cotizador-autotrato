@@ -81,7 +81,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);border-c
       <label class="f">0KM o usado<select name="condicion"><option>0KM</option><option>USADO</option></select></label>
       <label class="f">Precio de venta (sin gastos) *<input name="precio" inputmode="numeric" data-money="1" required></label>
       <label class="f">Reserva abonada<input name="reserva" inputmode="numeric" data-money="1"></label>
-      <label class="f">Efectivo a entregar<input name="efectivo" inputmode="numeric" data-money="1"></label>
+      <label class="f">Efectivo total a entregar <small style="text-transform:none;font-weight:500">(incluida la reserva)</small><input name="efectivo" inputmode="numeric" data-money="1" placeholder="Reserva + resto en dinero"></label>
       <label class="f">Acreedor prendario (banco)<input name="banco" list="bancos" placeholder="Sin crédito: dejar vacío"></label>
       <label class="f">Tipo de crédito<select name="tipoCredito"><option value="">—</option><option>FIJO</option><option>UVA</option></select></label>
       <label class="f">Monto del crédito<input name="credito" inputmode="numeric" data-money="1"></label>
@@ -131,7 +131,7 @@ function htmlMail(d, n) {
     ${fila("Nombre cliente", d.nombre)}${fila("DNI", d.dni)}${fila("Teléfono", d.tel)}${fila("Mail", d.email)}${fila("Localidad", [d.localidad, d.provincia].filter(Boolean).join(", "))}${d.cotitular ? fila("Co-titular", d.cotitular) : ""}
     ${fila("Vehículo reservado", d.vehiculo + " (" + d.condicion + ")")}${fila("Precio de venta (sin gastos)", money(d.precio))}${fila("Acreedor prendario (banco)", d.banco)}${fila("Tipo de crédito", d.tipoCredito)}${fila("Monto crédito y cuotas", cred)}
     ${fila("Entrega usado", d.entregaUsado === "SI" ? [d.usado, d.usadoDominio].filter(Boolean).join(" · ") : "No")}${d.entregaUsado === "SI" ? fila("Precio toma usado", money(d.precioToma)) : ""}
-    ${fila("Reserva", money(d.reserva))}${fila("Efectivo a entregar", money(d.efectivo))}${fila("Origen del dato", d.origen)}</table>
+    ${fila("Reserva", money(d.reserva))}${fila("Efectivo total (incl. reserva)", money(d.efectivo))}${fila("Origen del dato", d.origen)}</table>
     ${d.obs ? `<p><b>OBSERVACIONES:</b><br>${esc(d.obs).replace(/\n/g, "<br>")}</p>` : ""}<p>${n} archivos adjuntos. La venta queda para revisar en la plataforma.</p><p>Saludos.</p></div>`;
 }
 async function mandarMail(asunto, d, adjuntos) {
@@ -189,7 +189,8 @@ function datos() {
   ["nombre", "vehiculo", "localidad", "usado", "usadoDominio", "banco"].forEach(k => d[k] = (d[k] || "").toUpperCase());
   ["precio", "reserva", "efectivo", "credito", "precioToma"].forEach(k => d[k] = num(d[k]));
   d.dni = (d.dni || "").replace(/\D/g, "");
-  if (d.calcJson) { try { d.calc = JSON.parse(d.calcJson); d.efectivoInclReserva = true; } catch (e) {} }
+  d.efectivoInclReserva = true;
+  if (d.calcJson) { try { d.calc = JSON.parse(d.calcJson); } catch (e) {} }
   delete d.calcJson;
   return d;
 }
@@ -300,7 +301,7 @@ function traerCalc() {
   if (us) { f.elements.entregaUsado.value = "SI"; set("usado", [us.marca, us.modelo, us.anio].filter(Boolean).join(" ").toUpperCase()); set("usadoDominio", us.dominio); set("precioToma", fm(us.valor)); }
   $("#calcJson").value = JSON.stringify(c);
   $("#calcBox").hidden = false;
-  $("#calcTxt").innerHTML = `<b>Números traídos del calculador</b> (${new Date(c.ts).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })}). Valor final con quebranto y sellado: <b>$ ${fm(c.totales?.montoFinal)}</b>.<br><small>"Efectivo a entregar" es el total en dinero <b>incluida la reserva</b>, como en el calculador. Completá la reserva abonada y revisá todo antes de enviar.</small>`;
+  $("#calcTxt").innerHTML = `<b>Números traídos del calculador</b> (${new Date(c.ts).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })}). Valor final con quebranto y sellado: <b>$ ${fm(c.totales?.montoFinal)}</b>.<br><small>"Efectivo total a entregar" es el dinero <b>incluida la reserva</b>, como en el calculador. Completá la reserva abonada y revisá todo antes de enviar.</small>`;
   f.dispatchEvent(new Event("input"));
   setTimeout(() => { const pr = f.querySelector(".falta"); if (pr) pr.scrollIntoView({ block: "center" }); }, 600);
 }

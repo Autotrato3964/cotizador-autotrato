@@ -90,7 +90,7 @@
     const fila = (k, x) => `<tr><td>${esc(k)}</td><td>${esc(x) || "—"}</td></tr>`;
     modal(`<div class="dlg wide"><div class="dh"><b>${esc(v.asunto)}</b><button class="x" data-close>×</button></div><div class="db vtd">
       <table>${fila("Vendedor", v.vendedor_nombre || v.vendedor_email)}${fila("Cliente", d.nombre)}${fila("DNI", d.dni)}${fila("Teléfono / mail", [d.tel, d.email].filter(Boolean).join(" · "))}${fila("Localidad", [d.localidad, d.provincia].filter(Boolean).join(", "))}${d.cotitular ? fila("Co-titular", d.cotitular) : ""}
-      ${fila("Vehículo", (d.vehiculo || "") + " · " + (d.condicion || ""))}${fila("Precio de venta", fmoney(d.precio))}${fila("Reserva", fmoney(d.reserva))}${fila("Efectivo a entregar", fmoney(d.efectivo))}
+      ${fila("Vehículo", (d.vehiculo || "") + " · " + (d.condicion || ""))}${fila("Precio de venta", fmoney(d.precio))}${fila("Reserva", fmoney(d.reserva))}${fila(d.efectivoInclReserva ? "Efectivo total (incl. reserva)" : "Efectivo a entregar", fmoney(d.efectivo))}
       ${fila("Crédito", d.credito ? `${fmoney(d.credito)} · ${d.banco || ""} ${d.tipoCredito || ""} · ${d.cuotas || "?"} cuotas` : "Sin crédito")}
       ${fila("Usado", d.entregaUsado === "SI" ? `${d.usado || ""} ${d.usadoDominio || ""} · toma ${fmoney(d.precioToma)}` : "No")}${fila("Origen", d.origen)}${d.obs ? fila("Observaciones", d.obs) : ""}</table>
       <div class="vtf" id="vtFiles">${v.archivos.map((f, i) => `<a href="#" data-fi="${i}">${esc(f.catNombre)}: ${esc(f.name)}</a>`).join("")}</div>
@@ -114,7 +114,7 @@
     Object.assign(o.unidad, { condicion: d.condicion || "0KM", modelo: d.vehiculo || "" });
     if (d.cotitular) { o.tieneCotitular = true; o.cotitular.nombre = d.cotitular; }
     if (d.entregaUsado === "SI") { o.tieneUsado = true; Object.assign(o.usado, { modelo: d.usado || "", dominio: d.usadoDominio || "", valor: d.precioToma }); o.tipoOp = "LLAVE X LLAVE"; }
-    Object.assign(o.valores, { precio: d.precio, reserva: d.reserva, efectivo: d.efectivo, tieneCredito: !!d.credito, credito: d.credito, banco: [d.banco, d.tipoCredito].filter(Boolean).join(" "), cuotas: d.cuotas || "" });
+    Object.assign(o.valores, { precio: d.precio, reserva: d.reserva, efectivo: d.efectivoInclReserva ? (Math.max(0, num(d.efectivo) - num(d.reserva)) || null) : d.efectivo, tieneCredito: !!d.credito, credito: d.credito, banco: [d.banco, d.tipoCredito].filter(Boolean).join(" "), cuotas: d.cuotas || "" });
     if (d.calc) aplicarCalc(o, d.calc, { efectivoTotal: d.efectivoInclReserva ? num(d.efectivo) : null });
     o.obs = d.obs || ""; o.ventaId = v.id;
     return o;
