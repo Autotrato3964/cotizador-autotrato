@@ -196,8 +196,27 @@
     if (!sy.folders) { sy.folders = await ATDrive.estructuraOp(base, o); await guardarSync(opId); }
     await sincronizar(opId, true);
     if (conCheck && !sy.items["check"]) await enCola(opId, () => sy.items["check"] ? null : generarCheck(opId));
+    await planillaOp(opId, true);
     renderOpSide();
   }
+  /* ---------- respaldo en la planilla OPERACIONES GENERALES ---------- */
+  async function planillaOp(opId, silencioso) {
+    const o = opById(opId) || (S.curId === opId ? S.cur : null); if (!o || o.importado || !window.ATPlanilla) return;
+    const sy = VT.sync[opId] || await leerSync(opId);
+    try {
+      const dd = docsDeOp(opId);
+      const r = await ATPlanilla.sync(o, { carpeta: sy.folders && sy.folders.url, carpetaNombre: sy.folders && sy.folders.nombre,
+        check: sy.items && sy.items.check ? "https://docs.google.com/spreadsheets/d/" + sy.items.check + "/edit" : "",
+        oc: dd.some(d => d.tipo === "oc"), recibo: dd.some(d => d.tipo === "recibo") });
+      if (!r) return;
+      const nuevo = !sy.planilla || sy.planilla.fila !== r.fila;
+      sy.planilla = { fila: r.fila, url: r.url, ts: new Date().toISOString() }; await guardarSync(opId);
+      if (!silencioso || nuevo) toast(`OP ${o.num} ${nuevo ? "anotada" : "actualizada"} en la planilla (fila ${r.fila})`);
+      if (S.curId === opId) renderOpSide();
+    } catch (e) { toast("Planilla: " + e.message, 7000); }
+  }
+  // después de guardar una OP: si Drive está conectado, actualiza su fila en la planilla
+  window.ATdespuesGuardarOp = opId => { if (ATDrive.conectado()) setTimeout(() => planillaOp(opId, true), 400); };
   function sincronizar(opId, silencioso) { return enCola(opId, () => sincronizarYa(opId, silencioso)); }
   async function sincronizarYa(opId, silencioso) {
     await ATDrive.conectar();
@@ -318,7 +337,8 @@
     card.innerHTML = `<h3>Google Drive <span class="sub">${sy.folders ? "COMERCIAL · LEGALES · GESTORIA" : "Sin carpeta todavía"}</span></h3><div class="drv">
       ${!base ? `<div class="note">Falta configurar la carpeta principal de Drive en <b>Ajustes</b>.</div>` :
         sy.folders ? `<div class="row"><a class="btn sm" href="${esc(sy.folders.url)}" target="_blank" rel="noopener">Abrir carpeta</a><button class="btn sm ${pend ? "pri" : ""}" data-dsync>${pend ? `Guardar ${pend} pendiente${pend > 1 ? "s" : ""} en Drive` : "Al día ✓"}</button>${sy.items.check ? `<a class="btn sm" href="https://docs.google.com/spreadsheets/d/${esc(sy.items.check)}" target="_blank" rel="noopener">Abrir check</a><button class="btn sm" data-dcheck title="Vuelve a tomar los datos y archivos de la OP. Lo que tildaste o escribiste a mano en el check se conserva.">Actualizar check</button>` : `<button class="btn sm" data-dcheck>Crear check</button>`}</div>
-          <div class="note">${esc(sy.folders.nombre || "")}</div>` :
+          <div class="note">${esc(sy.folders.nombre || "")}</div>
+          <div class="row" style="margin-top:6px">${sy.planilla ? `<a class="btn sm" href="${esc(sy.planilla.url)}" target="_blank" rel="noopener">Planilla: fila ${esc(sy.planilla.fila)}</a><button class="btn sm" data-dplan>Actualizar planilla</button>` : `<button class="btn sm" data-dplan>Anotar en la planilla</button>`}</div>` :
         `<button class="btn sm pri" data-dcrear>Crear carpeta en Drive</button><div class="note">Crea año / mes / OP con COMERCIAL, LEGALES y GESTORIA, sube los archivos y arma el check.</div>`}</div>`;
     el.appendChild(card);
     card.onclick = async e => {
@@ -328,6 +348,7 @@
       try {
         if (b.hasAttribute("data-dcrear")) await crearDrive(opId, true);
         else if (b.hasAttribute("data-dsync")) await sincronizar(opId);
+        else if (b.hasAttribute("data-dplan")) { await ATDrive.conectar(); await planillaOp(opId); }
         else if (b.hasAttribute("data-dcheck")) { await ATDrive.conectar(); await sincronizar(opId, true); await enCola(opId, () => generarCheck(opId, true)); renderOpSide(); }
       } catch (err) { toast("Drive: " + err.message, 6000); b.disabled = false; b.textContent = old; }
     };
@@ -360,6 +381,8 @@
     box.innerHTML = sec("log", "Google Drive", "Carpetas", `
       <label class="f full">Link de la carpeta principal (OPERACIONES GRAL)<input id="cfgDrive" value="${esc(S.cfg.driveBase || "")}" placeholder="https://drive.google.com/drive/folders/..."><span class="hint">Adentro se crean solas las carpetas del año (2027), los 12 meses y cada operación con COMERCIAL, LEGALES y GESTORIA.</span></label>
       <label class="f full">Link de la carpeta de comprobantes de Administración<input id="cfgDriveAdm" value="${esc(S.cfg.driveAdmin || "https://drive.google.com/drive/folders/1MHLciMQdmtFk57p_CQ_uozuSQMu0b720")}"><span class="hint">Adentro se crea sola la carpeta de cada mes (ej: 12 - DICIEMBRE 2026) con los comprobantes cargados en Administración.</span></label>
+      <label class="f full">Carpeta de las planillas OPERACIONES GENERALES<input id="cfgPlanCarp" value="${esc(S.cfg.planillasCarpeta || "https://drive.google.com/drive/folders/1TPsUZpignUOkY_pQCjads1qNGBiDXzpM")}"><span class="hint">Cada OP nueva se anota sola en la planilla "OPERACIONES GENERALES" de su año. Si la del año no existe, la crea acá con las mismas columnas.</span></label>
+      ${[new Date().getFullYear(), new Date().getFullYear() + 1].map(y => `<label class="f">Planilla ${y} (opcional)<input data-planilla="${y}" value="${esc((S.cfg.planillas || {})[y] || "")}" placeholder="https://docs.google.com/spreadsheets/d/..."><span class="hint">Pegá el link si no se llama "OPERACIONES GENERALES ${y}".</span></label>`).join("")}
       <div class="row"><button class="btn sm" id="cfgDriveCon" type="button">${ATDrive.conectado() ? "Drive conectado ✓" : "Conectar mi Google Drive"}</button></div>`);
     bar.before(box.firstElementChild);
     const rb = document.createElement("div");
@@ -406,7 +429,11 @@
       if (link && !ATDrive.idDeLink(link)) { toast("El link de Drive no es válido"); return; }
       const adm = document.getElementById("cfgDriveAdm").value.trim();
       if (adm && !ATDrive.idDeLink(adm)) { toast("El link de la carpeta de comprobantes no es válido"); return; }
-      S.cfg = Object.assign({}, S.cfg, { driveBase: link, driveAdmin: adm }); await orig();
+      const pc = document.getElementById("cfgPlanCarp").value.trim();
+      if (pc && !ATDrive.idDeLink(pc)) { toast("El link de la carpeta de planillas no es válido"); return; }
+      const planillas = Object.assign({}, S.cfg.planillas || {});
+      for (const i of document.querySelectorAll("[data-planilla]")) { const v = i.value.trim(); if (v && !ATPlanilla.idSheet(v)) { toast("El link de la planilla " + i.dataset.planilla + " no es válido"); return; } if (v) planillas[i.dataset.planilla] = v; else delete planillas[i.dataset.planilla]; }
+      S.cfg = Object.assign({}, S.cfg, { driveBase: link, driveAdmin: adm, planillasCarpeta: pc, planillas }); await orig();
     };
   };
 })();

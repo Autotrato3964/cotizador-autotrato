@@ -83,5 +83,5 @@
     if (!r.ok) { const t = await r.text(); throw new Error("Drive " + r.status + ": " + (t.match(/"message":\s*"([^"]+)/) || [, t])[1]); }
     return r.json();
   }
-  window.ATDrive = { conectar, conectado, api, carpeta, subir, exportar, reemplazar, estructuraOp, idDeLink, nombreOp, SHEET: "application/vnd.google-apps.spreadsheet", XLSX: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
+  window.ATDrive = { token: () => tok, conectar, conectado, api, carpeta, subir, exportar, reemplazar, estructuraOp, idDeLink, nombreOp, SHEET: "application/vnd.google-apps.spreadsheet", XLSX: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
 })();
