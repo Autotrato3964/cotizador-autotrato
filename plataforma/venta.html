@@ -308,5 +308,15 @@ function traerCalc() {
 traerCalc();
 ATAuth.requerir("ventas", "Cargar venta").then(u => { USER = u; $("#who").textContent = u.nombre + " · Salir"; pintarSlots(); });
 </script>
+<script>
+/* aviso de versión nueva: si se publicó un cambio, ofrece recargar */
+(function(){ const V="1798299573"; let avisado=false;
+  async function chk(){ try{ const r=await fetch("version.txt?_="+Date.now(),{cache:"no-store"}); const t=(await r.text()).trim(); if(t&&t!==V&&!avisado){ avisado=true;
+    const d=document.createElement("div"); d.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:#1a1a2e;color:#fff;padding:10px 16px;border-radius:10px;font:600 14px Inter,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)";
+    d.innerHTML='Hay una versión nueva de la plataforma. <button style="margin-left:10px;background:#e91e8c;color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer">Recargar</button>';
+    d.querySelector("button").onclick=()=>location.reload(); document.body.appendChild(d);} }catch(e){} }
+  setTimeout(chk,4000); setInterval(chk,180000); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) chk(); });
+})();
+</script>
 </body>
 </html>
