@@ -17,6 +17,7 @@
 .rol-entregas #adSwitch,.rol-entregas [data-sub="rent"],.rol-entregas [data-sub="pagos"],.rol-entregas .adm-only,.rol-entregas [data-del],.rol-entregas [data-fdel],.rol-entregas [data-gdel],.rol-entregas [data-pdel]{display:none!important}
 #atUser{display:flex;gap:8px;align-items:center;margin-left:8px}
 #atUser a,#atUser button{font:inherit;font-size:.78rem;border:1px solid #e2e8f0;background:#fff;border-radius:99px;padding:4px 12px;color:#64748b;text-decoration:none;cursor:pointer}
+.soloAdmin{display:none}html.rol-admin .soloAdmin{display:inline-flex}
 </style>
 <style>
 :root{
@@ -226,7 +227,7 @@ a.btn{text-decoration:none;display:inline-block}
   <header class="top">
     <div class="brand"><span class="logo">Auto<span>Trato</span></span><h1>Gestión de Operaciones</h1></div>
     <span class="vig" id="status">Conectando…</span>
-    <span id="atUser"><a href="index.html" title="Volver a la portada">Inicio</a><button onclick="ATAuth.salir()" id="atUserName" title="Cerrar sesión">Salir</button></span>
+    <span id="atUser"><a href="historial.html" class="soloAdmin" title="Quién cargó, modificó o eliminó cada cosa">Historial</a><a href="index.html" title="Volver a la portada">Inicio</a><button onclick="ATAuth.salir()" id="atUserName" title="Cerrar sesión">Salir</button></span>
   </header>
 
   <div class="blockbar" id="blockBar" hidden><b>No se pudo conectar con la base de datos.</b> Las operaciones guardadas no se muestran y lo que cargues no se va a guardar. Recargá la página (o cerrala y volvé a abrirla desde su link) antes de seguir.</div>

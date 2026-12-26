@@ -106,7 +106,7 @@ div.bt{opacity:.55;cursor:default;box-shadow:none}
       <div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span id="nota">Ves solo los módulos habilitados para tu usuario.</span></div>
     </nav>
   </div>
-  <section class="rec" id="recBox" hidden><h3>Recursos <span style="font-weight:500;color:var(--muted);font-size:.8rem">Accesos directos</span><button id="recEdit" hidden>Editar</button></h3><div id="recList"></div></section>
+  <section class="rec" id="recBox" hidden><h3>Recursos <span style="font-weight:500;color:var(--muted);font-size:.8rem">Accesos directos</span><a id="recHist" href="historial.html" hidden style="margin-left:auto;font-size:.75rem;border:1px solid var(--line);border-radius:99px;padding:4px 12px;color:var(--muted);text-decoration:none">Historial de cambios</a><button id="recEdit" hidden style="margin-left:8px">Editar</button></h3><div id="recList"></div></section>
 </div>
 
 <script>
@@ -153,6 +153,7 @@ function recPintar() {
   const textos = REC.filter(r => r.tipo === "texto" && (r.texto || ES_ADMIN));
   box.hidden = !links.length && !textos.length;
   document.getElementById("recEdit").hidden = !ES_ADMIN;
+  document.getElementById("recHist").hidden = !(window.ATAuth && ATAuth.usuario() && ATAuth.usuario().rol === "admin");
   const icoMsg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
   const msgs = textos.length ? `<div class="msgs">${textos.map(r => `<div class="msg"><div class="hd"><span class="recs" style="display:contents"><span class="ri">${icoMsg}</span></span><span><b>${esc(r.titulo)}</b><small>${esc(r.descripcion)}</small></span></div>
       ${r.texto ? `<pre>${esc(r.texto)}</pre><button data-copy="${r.id}">Copiar mensaje</button>` : `<pre style="color:var(--muted)">Falta cargar el texto</pre>`}</div>`).join("")}</div>` : "";

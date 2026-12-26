@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Historial de cambios · AutoTrato</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth.js?v=2"></script>
+<style>
+:root{--bg:#f8f9fc;--surface:#fff;--ink:#1a1a2e;--muted:#64748b;--line:#e2e8f0;--accent:#e91e8c;--soft:#fce4f3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,"Segoe UI",system-ui,sans-serif;font-size:14px;line-height:1.45;padding:16px 12px 60px}
+.wrap{max-width:1180px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:#fff;border-bottom:2px solid var(--accent);border-radius:11px;padding:12px 18px;box-shadow:0 2px 10px rgba(26,26,46,.05);margin-bottom:16px}
+.logo{font-size:1.3rem;font-weight:900;color:var(--accent)}.logo span{color:var(--ink)}
+h1{font-size:.72rem;margin:0 0 0 10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;display:inline}
+.pill{font:inherit;font-size:.78rem;border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 12px;color:var(--muted);text-decoration:none;cursor:pointer}
+.tb{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+.f{display:flex;flex-direction:column;gap:4px;font-size:.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.f input,.f select{font:inherit;font-size:.88rem;text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 10px;background:#fff;min-width:150px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+table{width:100%;border-collapse:collapse}
+th{font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:left;padding:9px 12px;background:#f8fafc;border-bottom:1px solid var(--line);position:sticky;top:0}
+td{padding:9px 12px;border-bottom:1px solid #f1f5f9;vertical-align:top}
+tr.ev:hover td{background:#fdf2f8;cursor:pointer}
+.chip{display:inline-block;font-size:.7rem;font-weight:700;border-radius:99px;padding:2px 9px}
+.c-INSERT{background:#dcfce7;color:#166534}.c-UPDATE{background:#e0f2fe;color:#075985}.c-DELETE{background:#fee2e2;color:#991b1b}
+.muted{color:var(--muted)}
+.diff td{background:#f8fafc;font-size:.82rem}
+.diff table td{border:0;padding:3px 8px}
+.diff .old{color:#991b1b;text-decoration:line-through}.diff .new{color:#166534;font-weight:600}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+.more{display:block;margin:12px auto;font:inherit;border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 16px;cursor:pointer}
+.scroll{max-height:calc(100vh - 230px);overflow:auto}
+.wrap{visibility:hidden}.listo .wrap{visibility:visible}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><div><span class="logo">Auto<span>Trato</span></span><h1>Historial de cambios</h1></div>
+    <div style="display:flex;gap:8px"><a class="pill" href="operaciones.html">Gestión de operaciones</a><a class="pill" href="./">Inicio</a><button class="pill" id="who">Salir</button></div></header>
+  <div class="tb">
+    <label class="f">Desde<input type="date" id="fDesde"></label>
+    <label class="f">Hasta<input type="date" id="fHasta"></label>
+    <label class="f">Quién<select id="fQuien"><option value="">Todos</option></select></label>
+    <label class="f">Sección<select id="fCol"><option value="">Todas</option></select></label>
+    <label class="f">Acción<select id="fAcc"><option value="">Todas</option><option value="INSERT">Creó</option><option value="UPDATE">Modificó</option><option value="DELETE">Eliminó</option></select></label>
+    <label class="f" style="flex:1">Buscar<input id="fQ" placeholder="OP, cliente, concepto, monto…"></label>
+  </div>
+  <div class="card"><div class="scroll"><table><thead><tr><th style="width:150px">Fecha y hora</th><th style="width:170px">Quién</th><th style="width:95px">Acción</th><th style="width:150px">Sección</th><th>Qué</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+  <button class="more" id="more" hidden>Ver más</button>
+  <p class="muted" style="font-size:.8rem">Tocá un cambio para ver qué datos se modificaron. Solo comercial y María ven este historial.</p>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const SECC = { ops: "Operación", pagos: "Pagos del cliente", docs: "Documento", files: "Archivo", usados: "Ficha del usado", rent: "Rentabilidad", drive: "Drive (sincronización)", meta: "Configuración", movs: "Caja y bancos", cxp: "Pago a proveedor", pagares: "Pagaré", planes: "Plan propio", liq: "Comisiones", facts: "Facturación", adm: "Config. Administración" };
+const ACC = { INSERT: "Creó", UPDATE: "Modificó", DELETE: "Eliminó" };
+const nf = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
+const money = n => n == null || n === "" ? "" : "$ " + nf.format(+n);
+let NOMBRES = {}, FILAS = [], abierto = null, PAG = 0, sb;
+const PAGINA = 300;
+
+function resumen(col, d) {
+  if (!d) return "";
+  const op = d.num ? `OP ${d.num}` : d.opNum ? `OP ${d.opNum}` : "";
+  switch (col) {
+    case "ops": return [op, d.cliente?.nombre, d.unidad?.modelo].filter(Boolean).join(" · ");
+    case "pagos": return `${op || d.opId || ""} · ${(d.items || []).length} pago${(d.items || []).length === 1 ? "" : "s"}`;
+    case "docs": return [op, ({ recibo: "Recibo", oc: "Oferta de compra", ac: "Acuerdo de conformidad", check_venta: "Check de entrega", check_toma: "Check de toma", caratula_venta: "Carátula de venta", caratula_toma: "Carátula de toma", remito: "Remito" })[d.tipo] || d.tipo, d.cliente, d.numero ? "N° " + String(d.numero).padStart(4, "0") : ""].filter(Boolean).join(" · ");
+    case "files": return [op, d.cat, d.name].filter(Boolean).join(" · ");
+    case "movs": return [d.tipo === "transferencia" ? "Transferencia" : d.tipo === "ingreso" ? "Ingreso" : "Egreso", d.concepto, money(d.monto), d.fecha].filter(Boolean).join(" · ");
+    case "cxp": return [d.proveedor, d.concepto, money(d.monto), op, (d.pagos || []).length ? (d.pagos.length + " pago" + (d.pagos.length > 1 ? "s" : "")) : ""].filter(Boolean).join(" · ");
+    case "pagares": return [d.firmante, op, d.moneda, (d.cuotas || []).length + " cuotas"].filter(Boolean).join(" · ");
+    case "planes": return [d.nombre, op, (d.pagos || []).length + " cuotas registradas"].filter(Boolean).join(" · ");
+    case "rent": return [op || d.opId, d.proveedor, d.costoCompra ? "costo " + money(d.costoCompra) : ""].filter(Boolean).join(" · ");
+    case "usados": return [op || d.opId, "ficha del usado"].filter(Boolean).join(" · ");
+    default: return "";
+  }
+}
+// aplana un objeto para comparar ("cliente.nombre": "X")
+function plano(o, pre = "", out = {}) {
+  if (o && typeof o === "object" && !Array.isArray(o)) { for (const [k, v] of Object.entries(o)) { if (["actualizado", "_upd", "_updBy", "upd", "por"].includes(k)) continue; plano(v, pre ? pre + "." + k : k, out); } }
+  else out[pre] = Array.isArray(o) ? JSON.stringify(o) : o;
+  return out;
+}
+async function diff(fila) {
+  if (fila.accion === "INSERT") return `<div class="muted">Registro nuevo: ${esc(resumen(fila.col, fila.data))}</div>`;
+  if (fila.accion === "DELETE") return `<div class="muted">Se eliminó: ${esc(resumen(fila.col, fila.data))}</div>`;
+  const { data } = await sb.from("datos_historial").select("data").eq("col", fila.col).eq("id", fila.id).lt("n", fila.n).order("n", { ascending: false }).limit(1);
+  const antes = plano(data && data[0] ? data[0].data : {}), ahora = plano(fila.data);
+  const ks = [...new Set([...Object.keys(antes), ...Object.keys(ahora)])].filter(k => JSON.stringify(antes[k]) !== JSON.stringify(ahora[k]));
+  if (!ks.length) return `<div class="muted">Sin cambios de datos (solo se volvió a guardar).</div>`;
+  const corto = v => { const s = v == null || v === "" ? "—" : String(v); return s.length > 160 ? s.slice(0, 160) + "…" : s; };
+  return `<table>${ks.slice(0, 40).map(k => `<tr><td class="muted" style="width:220px">${esc(k)}</td><td class="old">${esc(corto(antes[k]))}</td><td>→</td><td class="new">${esc(corto(ahora[k]))}</td></tr>`).join("")}</table>${ks.length > 40 ? `<div class="muted">y ${ks.length - 40} cambios más</div>` : ""}`;
+}
+function filtrar() {
+  const q = $("#fQ").value.trim().toLowerCase();
+  return FILAS.filter(r => !q || (resumen(r.col, r.data) + " " + (NOMBRES[r.por] || r.por || "")).toLowerCase().includes(q));
+}
+function pintar() {
+  const l = filtrar();
+  $("#rows").innerHTML = l.length ? l.map(r => `<tr class="ev" data-n="${r.n}"><td>${new Date(r.cuando).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })}</td>
+      <td>${esc(NOMBRES[r.por] || r.por || "Sistema (importación / soporte)")}</td><td><span class="chip c-${r.accion}">${ACC[r.accion] || r.accion}</span></td><td>${esc(SECC[r.col] || r.col)}</td><td>${esc(resumen(r.col, r.data))}</td></tr>
+      ${abierto === r.n ? `<tr class="diff"><td colspan="5" id="d${r.n}">Cargando…</td></tr>` : ""}`).join("")
+    : `<tr><td colspan="5" class="empty">No hay cambios con esos filtros.</td></tr>`;
+  if (abierto) { const f = FILAS.find(x => x.n === abierto); if (f) diff(f).then(h => { const c = $("#d" + abierto); if (c) c.innerHTML = h; }); }
+}
+async function cargar(reset) {
+  if (reset) { FILAS = []; PAG = 0; }
+  let q = sb.from("datos_historial").select("n,col,id,accion,data,por,cuando").order("n", { ascending: false }).range(PAG * PAGINA, PAG * PAGINA + PAGINA - 1);
+  if ($("#fDesde").value) q = q.gte("cuando", $("#fDesde").value + "T00:00:00-03:00");
+  if ($("#fHasta").value) q = q.lte("cuando", $("#fHasta").value + "T23:59:59-03:00");
+  if ($("#fQuien").value) q = q.eq("por", $("#fQuien").value);
+  if ($("#fCol").value) q = q.eq("col", $("#fCol").value);
+  else q = q.neq("col", "drive");
+  if ($("#fAcc").value) q = q.eq("accion", $("#fAcc").value);
+  const { data, error } = await q;
+  if (error) { $("#rows").innerHTML = `<tr><td colspan="5" class="empty">No se pudo leer el historial: ${esc(error.message)}</td></tr>`; return; }
+  FILAS.push(...data); PAG++;
+  $("#more").hidden = data.length < PAGINA;
+  pintar();
+}
+$("#rows").onclick = e => { const tr = e.target.closest("tr.ev"); if (!tr) return; const n = +tr.dataset.n; abierto = abierto === n ? null : n; pintar(); };
+["#fDesde", "#fHasta", "#fQuien", "#fCol", "#fAcc"].forEach(s => $(s).onchange = () => cargar(true));
+$("#fQ").oninput = pintar;
+$("#more").onclick = () => cargar(false);
+$("#fCol").innerHTML += Object.entries(SECC).filter(([k]) => k !== "drive").map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+
+ATAuth.requerir(null, "Historial de cambios").then(async u => {
+  document.documentElement.classList.add("listo");
+  sb = ATAuth.sb;
+  $("#who").textContent = u.nombre + " · Salir"; $("#who").onclick = () => ATAuth.salir();
+  if (u.rol !== "admin") { document.querySelector(".card").innerHTML = `<div class="empty">El historial de cambios solo lo pueden ver comercial y María.</div>`; return; }
+  const { data } = await sb.rpc("nombres"); (data || []).forEach(x => NOMBRES[x.email] = x.nombre);
+  $("#fQuien").innerHTML += Object.entries(NOMBRES).map(([e, n]) => `<option value="${esc(e)}">${esc(n)}</option>`).join("");
+  cargar(true);
+});
+</script>
+</body>
+</html>
