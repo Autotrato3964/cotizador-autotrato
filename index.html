@@ -35,6 +35,10 @@
   /* TITULAR SECTIONS */
   .tit-block{border:1px solid var(--gray-border);border-radius:8px;padding:12px 14px;margin-bottom:10px;}
   .tit-block-title{font-size:10px;font-weight:700;color:var(--pink-dark);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid var(--pink-light);}
+  .tit-block-title{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+  .igual-tit{display:inline-flex;align-items:center;gap:6px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--dark);font-size:12px;cursor:pointer}
+  .igual-tit input{width:16px;height:16px;accent-color:var(--pink);margin:0}
+  .tit-block input.auto-tit,.tit-block select.auto-tit{background:#f3f4f6;color:#555}
   /* TABLA EXCEL */
   .excel-table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px;}
   .excel-table td{border:1px solid #ccc;padding:6px 10px;vertical-align:middle;}
@@ -307,7 +311,7 @@ document.addEventListener('DOMContentLoaded',lgVerificar);
 
     <!-- Titular Scoring -->
     <div class="tit-block">
-      <div class="tit-block-title">Titular Scoring</div>
+      <div class="tit-block-title">Titular Scoring <label class="igual-tit"><input type="checkbox" id="scr-igual" onchange="syncIgualTit()"> Es el mismo que el titular de negociación</label></div>
       <div class="g3">
         <div class="f s2"><label>Nombre</label><input type="text" id="scr-nombre"></div>
         <div class="f"><label>Teléfono</label><input type="tel" id="scr-tel"></div>
@@ -316,7 +320,7 @@ document.addEventListener('DOMContentLoaded',lgVerificar);
 
     <!-- Titular Registral (puede ser distinto) -->
     <div class="tit-block">
-      <div class="tit-block-title">Titular Registral <span style="font-weight:400;color:var(--pink-dark);text-transform:none;">(puede diferir del titular de negociación)</span></div>
+      <div class="tit-block-title">Titular Registral <label class="igual-tit"><input type="checkbox" id="reg-igual" onchange="syncIgualTit()"> Es el mismo que el titular de negociación</label></div>
       <div class="g3">
         <div class="f s2"><label>Nombre y Apellido</label><input type="text" id="reg-nombre"></div>
         <div class="f"><label>DNI</label><input type="text" id="reg-dni"></div>
@@ -1550,6 +1554,30 @@ function recopilarDatosExcel(g, provEl, retEl) {
 }
 
 
+
+// ===== Titular scoring / registral = titular de negociación =====
+const IGUAL_TIT = {
+  'scr-igual': { 'scr-nombre':'tit-nombre', 'scr-tel':'tit-tel' },
+  'reg-igual': { 'reg-nombre':'tit-nombre', 'reg-dni':'tit-dni', 'reg-fnac':'tit-fnac', 'reg-dir':'tit-dom', 'reg-tel':'tit-tel', 'reg-email':'tit-email', 'reg-activ':'tit-activ', 'reg-ecivil':'tit-ecivil' }
+};
+function syncIgualTit(){
+  Object.entries(IGUAL_TIT).forEach(([chk, map]) => {
+    const on = document.getElementById(chk)?.checked;
+    Object.entries(map).forEach(([dst, src]) => {
+      const d = document.getElementById(dst), o = document.getElementById(src); if(!d || !o) return;
+      if(on){
+        let v = o.value;
+        if(dst==='reg-dir'){ const loc = document.getElementById('tit-loc')?.value.trim(); if(loc && v && !v.toUpperCase().includes(loc.toUpperCase())) v = v.trim() + ', ' + loc; }
+        d.value = v;
+      }
+      if(d.tagName==='SELECT'){ d.disabled = !!on; } else { d.readOnly = !!on; }
+      d.classList.toggle('auto-tit', !!on);
+    });
+  });
+}
+document.addEventListener('input', e => { if(e.target.id && e.target.id.startsWith('tit-')) syncIgualTit(); });
+document.addEventListener('change', e => { if(e.target.id && e.target.id.startsWith('tit-')) syncIgualTit(); });
+
 // ===== DATOS VENDEDORES =====
 const VENDEDORES_DATA = {
   'NATALIA':    {cel:'', mail:''},
@@ -1565,7 +1593,7 @@ const VENDEDORES_DATA = {
 function recopilarDatos(){
   const datos = {};
   document.querySelectorAll('input[id],select[id],textarea[id]').forEach(el=>{
-    if(el.id) datos[el.id] = el.value;
+    if(el.id) datos[el.id] = el.type==='checkbox' ? (el.checked ? '1' : '') : el.value;
   });
   return datos;
 }
@@ -1574,9 +1602,11 @@ function cargarDatos(datos){
   Object.entries(datos).forEach(([id,val])=>{
     const el = document.getElementById(id);
     if(!el) return;
+    if(el.type==='checkbox'){ el.checked = val==='1'; return; }
     el.value = val;
     if(el.tagName==='SELECT') el.dispatchEvent(new Event('change'));
   });
+  syncIgualTit();
   // Disparar cálculos
   calcUsado();
   calcCotiz();
@@ -1819,6 +1849,7 @@ function imprimirFormal(){
 function limpiar(){
   if(!confirm('¿Limpiar el formulario para una nueva operación?'))return;
   document.querySelectorAll('input,select,textarea').forEach(el=>{
+    if(el.type==='checkbox'){el.checked=false;return;}
     if(el.type==='number')el.value='';
     else if(el.tagName==='SELECT')el.selectedIndex=0;
     else el.value='';
@@ -1828,6 +1859,7 @@ function limpiar(){
     const el=document.getElementById(id);
     if(el)el.innerHTML='';
   });
+  syncIgualTit();
   lastData=null;
   presupuestoActivoKey=null;
   if($('monto-manual'))$('monto-manual').value='';
