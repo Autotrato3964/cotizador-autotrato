@@ -563,8 +563,8 @@ document.addEventListener('DOMContentLoaded',lgVerificar);
     <!-- TABLA NÚMEROS ESTILO EXCEL -->
     <div id="res-numeros"></div>
     <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-      <button type="button" onclick="enviarAPlataforma()" style="background:#111;color:#fff;border:none;padding:9px 14px;border-radius:8px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">➜ Cargar venta con estos números</button>
-      <span style="font-size:11px;color:#64748b;align-self:center">También quedan guardados para "Traer números del calculador" desde la operación.</span>
+      <button type="button" onclick="enviarAPlataforma()" style="background:#111;color:#fff;border:none;padding:9px 14px;border-radius:8px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif">✅ Venta cerrada → Cargar venta</button>
+      <span style="font-size:11px;color:#64748b;align-self:center">Abre "Cargar venta" con todos los datos de este cálculo: solo completás lo que falte y subís los archivos.</span>
     </div>
     <div id="res-financiacion" style="margin-top:10px;"></div>
   </div>
@@ -1670,6 +1670,7 @@ function renderSavedList(){
       </div>
       <div class="si-btns">
         <button class="si-btn" style="background:var(--pink);color:white;" data-key="${safeKey}" data-action="abrir">Abrir</button>
+        <button class="si-btn" style="background:#16a34a;color:white;" data-key="${safeKey}" data-action="venta" title="La negociación se cerró: pasar a Cargar venta">✅ Venta</button>
         <button class="si-btn" style="background:var(--gray-light);color:var(--dark);" data-key="${safeKey}" data-action="borrar">✕</button>
       </div>
     </div>`;
@@ -1680,6 +1681,7 @@ function renderSavedList(){
     if(!btn) return;
     const key = decodeURIComponent(btn.dataset.key);
     if(btn.dataset.action==='abrir') cargarPresupuesto(key);
+    if(btn.dataset.action==='venta'){ const g=presGet()[key]; if(!g) return; if(!confirm('¿La negociación de ' + g.nombre + ' se cerró? Se abre "Cargar venta" con los datos de este presupuesto.')) return; cargarDatos(g.datos); fmtTodosMiles(); presupuestoActivoKey=key; setTimeout(enviarAPlataforma, 300); }
     if(btn.dataset.action==='borrar') eliminarPresupuesto(key);
   };
 }

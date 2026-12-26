@@ -51,6 +51,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);border-c
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:.88rem;z-index:9999;max-width:90vw}
 .prog{height:6px;background:var(--line);border-radius:9px;overflow:hidden;flex:1}.prog i{display:block;height:100%;background:var(--accent);width:0;transition:width .2s}
 @media(max-width:640px){.grid,.up{grid-template-columns:1fr}.f.full{grid-column:auto}.bar{flex-direction:column;align-items:stretch}}
+  input.falta,select.falta{border-color:#f59e0b!important;background:#fffbeb!important}
 </style>
 </head>
 <body>
@@ -63,6 +64,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);border-c
 
   <form id="fv" autocomplete="off">
     <input type="hidden" name="calcJson" id="calcJson">
+    <div class="card" id="faltaBox" style="border-left:4px solid #f59e0b"><div style="padding:12px 14px;font-size:13px" id="faltaTxt"></div></div>
     <div class="card" id="calcBox" hidden style="border-left:4px solid #e91e8c"><div style="padding:12px 14px;font-size:13px" id="calcTxt"></div></div>
     <div class="card"><h3>Cliente</h3><div class="grid">
       <label class="f full">Nombre y apellido *<input name="nombre" required></label>
@@ -206,13 +208,32 @@ async function achicar(f) {
 }
 const limpio = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.\- ]+/g, "").replace(/\s+/g, "_").slice(0, 80);
 
+/* checklist en vivo: qué falta para poder enviar */
+function faltantesVenta() {
+  const d = datos(), falta = [], conviene = [];
+  const req = [["nombre", "Nombre y apellido"], ["dni", "DNI"], ["localidad", "Localidad"], ["vehiculo", "Vehículo reservado"], ["precio", "Precio de venta"]];
+  req.forEach(([k, t]) => { if (!d[k]) falta.push({ k, t }); });
+  if (d.entregaUsado === "SI" && !d.usado) falta.push({ k: "usado", t: "Usado que entrega" });
+  SLOTS.filter(s => s.req && !files[s.k].length).forEach(s => falta.push({ t: "Archivo: " + s.t }));
+  [["tel", "Teléfono"], ["email", "Mail"], ["provincia", "Provincia"], ["reserva", "Monto de la reserva"]].forEach(([k, t]) => { if (!d[k]) conviene.push({ k, t }); });
+  return { falta, conviene };
+}
+function pintarFaltan() {
+  const { falta, conviene } = faltantesVenta(), f = $("#fv");
+  f.querySelectorAll(".falta").forEach(x => x.classList.remove("falta"));
+  [...falta, ...conviene].forEach(x => { if (x.k && f.elements[x.k]) f.elements[x.k].classList.add("falta"); });
+  $("#faltaBox").style.borderLeftColor = falta.length ? "#f59e0b" : "#16a34a";
+  $("#faltaTxt").innerHTML = falta.length
+    ? `<b>Para enviar falta completar:</b> ${falta.map(x => esc(x.t)).join(" · ")}${conviene.length ? `<br><small style="color:#64748b">Conviene cargar también: ${conviene.map(x => esc(x.t)).join(" · ")}</small>` : ""}`
+    : `<b style="color:#15803d">✓ Todo lo obligatorio está completo.</b>${conviene.length ? ` <small style="color:#64748b">Conviene cargar también: ${conviene.map(x => esc(x.t)).join(" · ")}</small>` : ""}`;
+}
+$("#fv").addEventListener("input", pintarFaltan); $("#fv").addEventListener("change", pintarFaltan);
+{ const ps = pintarSlots; pintarSlots = function () { const r = ps.apply(this, arguments); try { pintarFaltan(); } catch (e) {} return r; }; }
+
 $("#fv").onsubmit = async e => {
   e.preventDefault();
   const d = datos();
-  const falta = [];
-  if (!d.nombre) falta.push("nombre"); if (!d.dni) falta.push("DNI"); if (!d.vehiculo) falta.push("vehículo"); if (!d.precio) falta.push("precio"); if (!d.localidad) falta.push("localidad");
-  SLOTS.filter(s => s.req && !files[s.k].length).forEach(s => falta.push(s.t));
-  if (d.entregaUsado === "SI" && !d.usado) falta.push("usado que entrega");
+  const falta = faltantesVenta().falta.map(x => x.t);
   if (falta.length) { toast("Falta: " + falta.join(", "), 5000); return; }
   const b = $("#bEnviar"); b.disabled = true; b.textContent = "Pidiendo permiso…";
   let conMail = true;
@@ -281,6 +302,7 @@ function traerCalc() {
   $("#calcBox").hidden = false;
   $("#calcTxt").innerHTML = `<b>Números traídos del calculador</b> (${new Date(c.ts).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })}). Valor final con quebranto y sellado: <b>$ ${fm(c.totales?.montoFinal)}</b>.<br><small>"Efectivo a entregar" es el total en dinero <b>incluida la reserva</b>, como en el calculador. Completá la reserva abonada y revisá todo antes de enviar.</small>`;
   f.dispatchEvent(new Event("input"));
+  setTimeout(() => { const pr = f.querySelector(".falta"); if (pr) pr.scrollIntoView({ block: "center" }); }, 600);
 }
 traerCalc();
 ATAuth.requerir("ventas", "Cargar venta").then(u => { USER = u; $("#who").textContent = u.nombre + " · Salir"; pintarSlots(); });
