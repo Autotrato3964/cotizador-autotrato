@@ -25,7 +25,12 @@
   window.elegirArchivo = (accept, multiple) => elegirBase(accept === undefined ? ".pdf,.jpg,.jpeg,.png,.webp,.gif,.csv,.txt,.mp3,.m4a,.aac,.ogg,.opus,.wav,.webm,.amr" : accept, multiple);
   const tipoBase = window.tipoArchivo;
   window.tipoArchivo = f => tipoBase(f) || ({ mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", opus: "audio/opus", wav: "audio/wav", webm: "audio/webm", amr: "audio/amr" }[(f.name.split(".").pop() || "").toLowerCase()] || null);
-  const subcarpeta = cat => GESTORIA.includes(cat) || String(cat).startsWith("Usado: ") ? "gestoria" : LEGALES.includes(cat) ? "legales" : "comercial";
+  // con usado en la operación, GESTORIA se divide en POR TOMA (papeles del usado que entrega el cliente) y POR VENTA (lo del auto que vendemos)
+  const esToma = cat => String(cat).startsWith("Usado: ") || ["Título del usado", "Cédula del usado"].includes(cat);
+  const subcarpeta = (cat, o) => {
+    if (o && o.tieneUsado) { if (esToma(cat)) return "gtoma"; if (GESTORIA.includes(cat)) return "gventa"; }
+    return GESTORIA.includes(cat) || String(cat).startsWith("Usado: ") ? "gestoria" : LEGALES.includes(cat) ? "legales" : "comercial";
+  };
   const VEND = { "federicocolli@autotrato.com.ar": "Fede", "marianellab@autotrato.com.ar": "Marianella", "marianelab@autotrato.com.ar": "Marianella", "natich@autotrato.com.ar": "Nati", "comercial@autotrato.com.ar": "Nati", "mfrontalini@autotrato.com.ar": "Maria" };
 
   /* ---------- estilos ---------- */
@@ -221,18 +226,34 @@
   async function sincronizarYa(opId, silencioso) {
     await ATDrive.conectar();
     const sy = VT.sync[opId] || await leerSync(opId); if (!sy.folders) return 0;
-    const o = opById(opId); let n = 0;
-    const ya = {}; for (const k of ["comercial", "legales", "gestoria"]) ya[k] = await nombresEn(sy.folders[k]);
+    const o = opById(opId) || (S.curId === opId ? S.cur : null); let n = 0;
+    if (o && o.tieneUsado && (!sy.folders.gtoma || !sy.folders.gventa)) {
+      const [t, v] = await Promise.all([ATDrive.carpeta(sy.folders.gestoria, "POR TOMA", ["Por toma", "POR TOMA USADO"]), ATDrive.carpeta(sy.folders.gestoria, "POR VENTA", ["Por venta"])]);
+      sy.folders.gtoma = t.id; sy.folders.gventa = v.id; await guardarSync(opId);
+    }
+    const ya = {}; for (const k of ["comercial", "legales", "gestoria", "gtoma", "gventa"]) if (sy.folders[k]) ya[k] = await nombresEn(sy.folders[k]);
+    sy.lugar = sy.lugar || {};
     // archivos de la carpeta de la OP
     const files = S.curId === opId ? S.files.filter(f => f.opId === opId) : [];
     for (const f of files) {
-      const k = "file:" + f._id; if (sy.items[k]) continue;
+      const k = "file:" + f._id, sub = subcarpeta(f.cat, o);
+      if (sy.items[k]) {
+        // ya estaba en Drive: si ahora le corresponde POR TOMA / POR VENTA, lo mueve (una sola vez; no borra nada)
+        if ((sub === "gtoma" || sub === "gventa") && sy.lugar[k] !== sub) {
+          try {
+            const info = await ATDrive.api(`files/${sy.items[k]}?fields=parents`);
+            const prev = (info.parents || []).filter(x => x !== sy.folders[sub]).join(",");
+            if (prev) await ATDrive.api(`files/${sy.items[k]}?addParents=${sy.folders[sub]}&removeParents=${prev}&fields=id`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: "{}" });
+            sy.lugar[k] = sub; n++;
+          } catch (e) { console.warn(e); }
+        }
+        continue;
+      }
       try {
-        const sub = subcarpeta(f.cat);
-        if (ya[sub][f.name]) { sy.items[k] = ya[sub][f.name]; continue; }
+        if (ya[sub][f.name]) { sy.items[k] = ya[sub][f.name]; sy.lugar[k] = sub; continue; }
         const blob = await (await fetch(await window.AT_fileUrlAsync(f))).blob();
         const r = await ATDrive.subir(sy.folders[sub], blob, f.name); ya[sub][f.name] = r.id;
-        sy.items[k] = r.id; n++;
+        sy.items[k] = r.id; sy.lugar[k] = sub; n++;
       } catch (e) { console.warn(e); }
     }
     // documentos generados → LEGALES
