@@ -28,7 +28,7 @@
   // con usado en la operación, GESTORIA se divide en POR TOMA (papeles del usado que entrega el cliente) y POR VENTA (lo del auto que vendemos)
   const esToma = cat => String(cat).startsWith("Usado: ") || ["Título del usado", "Cédula del usado"].includes(cat);
   const subcarpeta = (cat, o) => {
-    if (o && o.tieneUsado) { if (esToma(cat)) return "gtoma"; if (GESTORIA.includes(cat)) return "gventa"; }
+    if (o && o.tieneUsado) { if (cat === "Fotos del usado") return "gfotos"; if (esToma(cat)) return "gtoma"; if (GESTORIA.includes(cat)) return "gventa"; }
     return GESTORIA.includes(cat) || String(cat).startsWith("Usado: ") ? "gestoria" : LEGALES.includes(cat) ? "legales" : "comercial";
   };
   const VEND = { "federicocolli@autotrato.com.ar": "Fede", "marianellab@autotrato.com.ar": "Marianella", "marianelab@autotrato.com.ar": "Marianella", "natich@autotrato.com.ar": "Nati", "comercial@autotrato.com.ar": "Nati", "mfrontalini@autotrato.com.ar": "Maria" };
@@ -231,7 +231,14 @@
       const [t, v] = await Promise.all([ATDrive.carpeta(sy.folders.gestoria, "POR TOMA", ["Por toma", "POR TOMA USADO"]), ATDrive.carpeta(sy.folders.gestoria, "POR VENTA", ["Por venta"])]);
       sy.folders.gtoma = t.id; sy.folders.gventa = v.id; await guardarSync(opId);
     }
-    const ya = {}; for (const k of ["comercial", "legales", "gestoria", "gtoma", "gventa"]) if (sy.folders[k]) ya[k] = await nombresEn(sy.folders[k]);
+    // fotos del usado: COMERCIAL / <dominio del usado>
+    if (o && o.tieneUsado && S.curId === opId && S.files.some(f => f.opId === opId && f.cat === "Fotos del usado")) {
+      const dom = String((o.usado || {}).dominio || "").toUpperCase().replace(/\s+/g, " ").trim();
+      const nom = dom ? "FOTOS " + dom : "FOTOS USADO";
+      if (!sy.folders.gfotos) { const f = await ATDrive.carpeta(sy.folders.comercial, nom, dom ? [dom] : []); sy.folders.gfotos = f.id; sy.folders.gfotosNombre = nom; await guardarSync(opId); }
+      else if (dom && sy.folders.gfotosNombre !== nom) { try { await ATDrive.api(`files/${sy.folders.gfotos}?fields=id`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: nom }) }); sy.folders.gfotosNombre = nom; await guardarSync(opId); } catch (e) { console.warn(e); } }
+    }
+    const ya = {}; for (const k of ["comercial", "legales", "gestoria", "gtoma", "gventa", "gfotos"]) if (sy.folders[k]) ya[k] = await nombresEn(sy.folders[k]);
     sy.lugar = sy.lugar || {};
     // archivos de la carpeta de la OP
     const files = S.curId === opId ? S.files.filter(f => f.opId === opId) : [];
@@ -239,7 +246,7 @@
       const k = "file:" + f._id, sub = subcarpeta(f.cat, o);
       if (sy.items[k]) {
         // ya estaba en Drive: si ahora le corresponde POR TOMA / POR VENTA, lo mueve (una sola vez; no borra nada)
-        if ((sub === "gtoma" || sub === "gventa") && sy.lugar[k] !== sub) {
+        if ((sub === "gtoma" || sub === "gventa" || sub === "gfotos") && sy.lugar[k] !== sub && sy.folders[sub]) {
           try {
             const info = await ATDrive.api(`files/${sy.items[k]}?fields=parents`);
             const prev = (info.parents || []).filter(x => x !== sy.folders[sub]).join(",");
