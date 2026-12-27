@@ -111,6 +111,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+const SELLADO_COEF = 0.012 * 1.21; // sellado de prenda: 1,2% + IVA 21% sobre cuotas × monto de cuota
+
 // ===== Ingreso con código por mail (Supabase) =====
 const SB_URL='https://nfzzjnopnikelymeenwi.supabase.co';
 const SB_KEY='sb_publishable_QrPhChvlUoIibZ7ONd6Bvw_J5rJqumW';
@@ -787,7 +789,7 @@ function calcCotiz(){
   const ncuotas=v('cuotas');
   const montoC=v('monto-cuota');
   const montoContrato=ncuotas*montoC;                    // I79 = I77*I78
-  const sellado=montoContrato*0.012;                     // I80 = I79*1.2% = E75
+  const sellado=montoContrato*SELLADO_COEF;              // I80 = I79*1.2%+IVA = E75
 
   // E77: Faltante = (E73 + E75) - E74 - E78
   // E78 = quebranto * -1, entonces: (subtotal + sellado) - credito - (-quebranto) = subtotal + sellado - credito + quebranto
@@ -1146,7 +1148,7 @@ async function exportarExcel(){
       const ncuotas = n('cuotas');
       const montoC = n('monto-cuota');
       const montoContrato = ncuotas * montoC;
-      const sellado = montoContrato * 0.012;
+      const sellado = montoContrato * SELLADO_COEF;
       const faltante = subtotal + sellado - montoCred + quebrFinal;
       const saldo = faltante < 0 ? efectivo : faltante + efectivo;
       let mfsrES;
@@ -1773,7 +1775,7 @@ function mostrarFormal(){
   const transferText = es0km ? 'PATENTAMIENTO' : 'transferencia';
 
   // Precio con quebranto (monto final)
-  const precioConQuebr = fmt(lastData.precioFinal + (v('cuotas')*v('monto-cuota')*0.012) + (v('quebr')||0));
+  const precioConQuebr = fmt(lastData.precioFinal + (v('cuotas')*v('monto-cuota')*SELLADO_COEF) + (v('quebr')||0));
   const reservaFmt = fmt(lastData.reserva);
   const saldoFmt = fmt(montoManualVal()!=null ? montoManualVal() : (lastData.saldoCancelar > 0 ? lastData.saldoCancelar : lastData.montoAIntegrar));
 
