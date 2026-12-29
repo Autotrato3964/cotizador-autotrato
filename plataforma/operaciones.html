@@ -10,9 +10,9 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="auth.js?v=1798368927"></script>
-<script src="montos.js?v=1798368927"></script>
-<script src="sb-shim.js?v=1798368927"></script>
+<script src="auth.js?v=1798568460"></script>
+<script src="montos.js?v=1798568460"></script>
+<script src="sb-shim.js?v=1798568460"></script>
 <style>
 .rol-entregas #adSwitch,.rol-entregas [data-sub="rent"],.rol-entregas [data-sub="pagos"],.rol-entregas .adm-only,.rol-entregas [data-del],.rol-entregas [data-fdel],.rol-entregas [data-gdel],.rol-entregas [data-pdel]{display:none!important}
 #atUser{display:flex;gap:8px;align-items:center;margin-left:8px}
@@ -858,7 +858,7 @@ function histItem(d) {
   const nm = DOC_T[d.tipo]?.n || d.tipo;
   const n = d.numero ? ` N° ${String(d.numero).padStart(4, "0")}` : "";
   const extra = d.tipo === "recibo" && d.extra ? ` · ${fmtMoney(d.extra.monto, d.snap?.moneda)}` : d.tipo === "remito" && d.extra ? ` · camión ${esc(d.extra.camion || "—")}` : "";
-  return `<li><div class="hd"><b>${esc(nm)}${n}</b><small>${esc(fCorta(d.fecha))}${extra} · ${esc(tsTxt(d.creado))}${quien(d.por) ? " · " + esc(quien(d.por)) : ""}</small></div>
+  return `<li><div class="hd"><b>${esc(nm)}${n}${d.edicion ? ' <span title="Corregido a mano" style="font-size:.7rem;font-weight:600;color:#b45309;background:#fef3c7;border-radius:99px;padding:1px 7px">editado</span>' : ""}</b><small>${esc(fCorta(d.fecha))}${extra} · ${esc(tsTxt(d.creado))}${quien(d.por) ? " · " + esc(quien(d.por)) : ""}</small></div>
     <div class="row" style="gap:6px;flex-wrap:nowrap">${firmaBtn(d)}<button class="btn sm" data-ver="${esc(d._id)}">Ver</button><button class="btn sm" data-pdf="${esc(d._id)}">PDF</button></div></li>`;
 }
 function firmaBtn(d) {
@@ -1579,8 +1579,11 @@ function armarHojas(d, host) {
   host.innerHTML = "";
   const pages = [];
   const nueva = () => { const p = document.createElement("div"); p.className = "page " + kind; const pc = document.createElement("div"); pc.className = "pc"; p.appendChild(pc); host.appendChild(p); pages.push(p); return pc; };
-  let pc = nueva();
-  for (const html of blocks.filter(Boolean)) {
+  // documento editado a mano: se usan sus páginas tal cual quedaron
+  const ed = d.edicion && Array.isArray(d.edicion.paginas) && d.edicion.paginas.length ? d.edicion.paginas : null;
+  let pc = ed ? null : nueva();
+  if (ed) ed.forEach(h => { nueva().innerHTML = h; });
+  for (const html of (ed ? [] : blocks.filter(Boolean))) {
     if (html === "<!--PB-->") { if (pc.childNodes.length) pc = nueva(); continue; }
     const tmp = document.createElement("div"); tmp.innerHTML = html;
     const nodes = [...tmp.childNodes];
@@ -1608,10 +1611,44 @@ function previewDoc(d, saveErr) {
   modal(`<div class="dlg wide"><div class="dh"><b>${esc(nm)}${d.numero ? " N° " + String(d.numero).padStart(4, "0") : ""} · ${esc(d.tipo === "remito" ? "Camión " + (d.extra?.camion || "") : "OP " + d.opNum + " · " + (d.cliente || ""))}</b><button class="x" data-close>×</button></div>
     <div class="db">${saveErr ? `<div class="warnbox"><b>No se pudo guardar en el historial</b> (${esc((saveErr && (saveErr.code || saveErr.message)) || "error")}). Igual podés ver y descargar el documento; probá generarlo de nuevo para que quede guardado.</div>` : `<div class="okbox">Guardado en el historial el ${esc(tsTxt(d.creado))}${quien(d.por) ? " por " + esc(quien(d.por)) : ""}. Lo podés volver a ver o descargar cuando quieras.</div>`}
     <div class="prev" id="prevBox"></div></div>
-    <div class="df"><button class="btn" data-close>Cerrar</button><button class="btn pri" id="mPdf">Descargar PDF</button></div></div>`);
+    <div class="df">${d._id && !saveErr ? `<span id="edInfo" class="muted" style="margin-right:auto;font-size:.8rem">${d.edicion ? `✏️ Editado a mano${quien(d.edicion.por) ? " por " + esc(quien(d.edicion.por)) : ""} · ${esc(tsTxt(d.edicion.cuando))} · <button class="lnk" id="mOrig">volver al original</button>` : ""}</span><button class="btn" id="mEd">✏️ Editar</button>` : ""}<button class="btn" data-close>Cerrar</button><button class="btn pri" id="mPdf">Descargar PDF</button></div></div>`);
   const box = $("#prevBox");
   pages.forEach(p => { const w = document.createElement("div"); w.className = "pv"; w.style.width = 794 * sc + "px"; w.style.height = 1123 * sc + "px"; const cp = p.cloneNode(true); cp.style.transform = `scale(${sc})`; w.appendChild(cp); box.appendChild(w); });
   $("#mPdf").onclick = e => descargarDoc(d, e.target);
+  const be = $("#mEd");
+  if (be) be.onclick = async () => {
+    const pcs = [...box.querySelectorAll(".pv > .page > .pc")];
+    if (be.dataset.on !== "1") {
+      pcs.forEach(x => { x.contentEditable = "true"; x.style.outline = "2px dashed #e91e8c"; x.style.outlineOffset = "-6px"; x.spellcheck = false; });
+      be.dataset.on = "1"; be.textContent = "💾 Guardar cambios"; be.classList.add("pri"); $("#mPdf").disabled = true;
+      $("#edInfo").innerHTML = "Hacé clic en cualquier texto o número y corregilo. Cambia <b>solo este documento</b>; los datos de la OP no se tocan.";
+      pcs[0]?.focus();
+      return;
+    }
+    be.disabled = true; be.textContent = "Guardando…";
+    try {
+      const paginas = pcs.map(x => { x.removeAttribute("contenteditable"); x.style.outline = ""; x.style.outlineOffset = ""; x.removeAttribute("spellcheck"); return x.innerHTML; });
+      const body = clean0(d); body.edicion = { paginas, por: S.uid || null, cuando: new Date().toISOString() };
+      await S.db.doc("docs/" + d._id).set(body);
+      d.edicion = body.edicion;
+      const i = S.docs.findIndex(x => x._id === d._id); if (i >= 0) S.docs[i].edicion = body.edicion;
+      toast("Documento corregido y guardado");
+      if (window.ATsincronizar && window.ATDrive && ATDrive.conectado() && d.opId) ATsincronizar(d.opId, true);
+      closeModal(); previewDoc(d);
+    } catch (err) { toast("No se pudo guardar: " + (err && (err.code || err.message))); be.disabled = false; be.textContent = "💾 Guardar cambios"; }
+  };
+  const bo = $("#mOrig");
+  if (bo) bo.onclick = async () => {
+    if (!confirm("¿Descartar las correcciones a mano y volver al documento generado por la plataforma?")) return;
+    try {
+      const body = clean0(d); delete body.edicion; body.edicionDescartada = new Date().toISOString();
+      await S.db.doc("docs/" + d._id).set(body);
+      delete d.edicion; d.edicionDescartada = body.edicionDescartada;
+      const i = S.docs.findIndex(x => x._id === d._id); if (i >= 0) { delete S.docs[i].edicion; S.docs[i].edicionDescartada = body.edicionDescartada; }
+      if (window.ATsincronizar && window.ATDrive && ATDrive.conectado() && d.opId) ATsincronizar(d.opId, true);
+      closeModal(); previewDoc(d);
+    } catch (err) { toast("No se pudo: " + (err && (err.code || err.message))); }
+  };
 }
 async function descargarDoc(d, btn) {
   if (!window.html2canvas || !window.jspdf) { toast("No cargó el generador de PDF. Recargá la página."); return; }
@@ -1827,17 +1864,17 @@ render();
 ATAuth.requerir("operaciones", "Gestión de operaciones").then(u => { const b = document.getElementById("atUserName"); if (b) b.textContent = u.nombre + " · Salir"; });
 initData();
 </script>
-<script src="admin.js?v=1798368927"></script>
+<script src="admin.js?v=1798568460"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
-<script src="drive.js?v=1798368927"></script>
-<script src="planilla.js?v=1798368927"></script>
-<script src="ventas.js?v=1798368927"></script>
-<script src="usados.js?v=1798368927"></script>
-<script src="admin-drive.js?v=1798368927"></script>
-<script src="carpeta.js?v=1798368927"></script>
+<script src="drive.js?v=1798568460"></script>
+<script src="planilla.js?v=1798568460"></script>
+<script src="ventas.js?v=1798568460"></script>
+<script src="usados.js?v=1798568460"></script>
+<script src="admin-drive.js?v=1798568460"></script>
+<script src="carpeta.js?v=1798568460"></script>
 <script>
 /* aviso de versión nueva: si se publicó un cambio, ofrece recargar */
-(function(){ const V="1798368927"; let avisado=false;
+(function(){ const V="1798568460"; let avisado=false;
   async function chk(){ try{ const r=await fetch("version.txt?_="+Date.now(),{cache:"no-store"}); const t=(await r.text()).trim(); if(t&&t!==V&&!avisado){ avisado=true;
     const d=document.createElement("div"); d.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:#1a1a2e;color:#fff;padding:10px 16px;border-radius:10px;font:600 14px Inter,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)";
     d.innerHTML='Hay una versión nueva de la plataforma. <button style="margin-left:10px;background:#e91e8c;color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer">Recargar</button>';

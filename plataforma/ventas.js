@@ -265,7 +265,15 @@
     }
     // documentos generados → LEGALES
     for (const d of docsDeOp(opId)) {
-      const k = "doc:" + d._id; if (sy.items[k]) continue;
+      const k = "doc:" + d._id;
+      const ver = d.edicion ? d.edicion.cuando : (d.edicionDescartada || "orig");
+      sy.ver = sy.ver || {};
+      if (sy.items[k]) {
+        // documento corregido a mano (o vuelto al original): reemplaza el PDF en Drive con la versión nueva
+        if ((sy.ver[k] || "orig") !== ver) { try { await ATDrive.reemplazar(sy.items[k], await pdfDeDoc(d)); sy.ver[k] = ver; n++; } catch (e) { console.warn(e); } }
+        continue;
+      }
+      sy.ver[k] = ver;
       try { const nm = nombreArchivo(d); if (ya.legales[nm]) { sy.items[k] = ya.legales[nm]; continue; } const blob = await pdfDeDoc(d); const r = await ATDrive.subir(sy.folders.legales, blob, nm); sy.items[k] = r.id; ya.legales[nm] = r.id; n++; } catch (e) { console.warn(e); }
     }
     await guardarSync(opId);
