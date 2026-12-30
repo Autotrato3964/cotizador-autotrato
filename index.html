@@ -687,7 +687,7 @@ const MODELOS={
   'Volvo':['C40','S60','S90','V40','V60','V90','XC40','XC60','XC90'],
   'Otra':['(describir en Versión)']
 };
-const QUEBRANTOS={'SANTANDER FIJA':0.06,'SANTANDER UVA':0.06,'SUPERVIELLE FIJA':0.03,'SUPERVIELLE UVA':0.03,'GALICIA FIJA':0.06,'GALICIA UVA':0.06,'CREDICUOTAS':0.06,'FINZO':0.06,'PRENDO':0.06,'DE CREDITOS':0.06,'BPN':0.06,'NACIÓN':0.10,'BANCO FRANCÉS':0.06,'ICBC':0.06};
+const QUEBRANTOS={'SANTANDER FIJA':0.06,'SANTANDER UVA':0.06,'SUPERVIELLE FIJA':0.06,'SUPERVIELLE UVA':0.06,'GALICIA FIJA':0.06,'GALICIA UVA':0.06,'CREDICUOTAS':0.06,'FINZO':0.06,'PRENDO':0.06,'DE CREDITOS':0.06,'BPN':0.06,'NACIÓN':0.10,'BANCO FRANCÉS':0.06,'ICBC':0.06};
 let lastData=null;
 let presupuestoActivoKey=null; // key del presupuesto abierto actualmente
 
@@ -1510,7 +1510,7 @@ function recopilarCambiosExcel(g, provEl, retEl) {
   sn('E74','monto-cred'); sn('E72','efect-input');
   const qm = n('quebr');
   const bco = g('banco');
-  const QB={'SANTANDER FIJA':0.06,'SANTANDER UVA':0.06,'SUPERVIELLE FIJA':0.03,'SUPERVIELLE UVA':0.03,'GALICIA FIJA':0.06,'GALICIA UVA':0.06,'CREDICUOTAS':0.06,'FINZO':0.06,'PRENDO':0.06,'DE CREDITOS':0.06,'BPN':0.06,'NACIÓN':0.10,'BANCO FRANCÉS':0.06,'ICBC':0.06};
+  const QB={'SANTANDER FIJA':0.06,'SANTANDER UVA':0.06,'SUPERVIELLE FIJA':0.06,'SUPERVIELLE UVA':0.06,'GALICIA FIJA':0.06,'GALICIA UVA':0.06,'CREDICUOTAS':0.06,'FINZO':0.06,'PRENDO':0.06,'DE CREDITOS':0.06,'BPN':0.06,'NACIÓN':0.10,'BANCO FRANCÉS':0.06,'ICBC':0.06};
   const qf = qm||(bco&&QB[bco]?n('monto-cred')*QB[bco]:0);
   if(qf) cambios['E76'] = -qf;
   sn('I77','cuotas'); sn('I78','monto-cuota');
