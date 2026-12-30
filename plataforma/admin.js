@@ -370,11 +370,17 @@
         ${tr ? `<label class="f">Hacia${selCuentas("eD", m.cuentaDestinoId)}</label>` : `<label class="f">Categoría<select id="eK"></select></label>`}
         <label class="f full">Concepto<input id="eX" value="${esc(m.concepto || "")}"></label>
         ${tr ? "" : `<label class="f full">Operación relacionada<select id="eO"><option value="">Sin operación</option>${opsTodas.map(o => `<option value="${esc(o._id)}" ${o._id === m.opId ? "selected" : ""}>OP ${esc(o.num)} · ${esc(clean(o.cliente?.nombre))} · ${esc(String(o.fecha || "").slice(0, 4))}</option>`).join("")}</select></label>`}
+        <div class="f full"><span style="font-size:.72rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">Comprobante</span>
+          <div class="row" style="gap:8px;align-items:center;margin-top:4px"><span id="eFileN" class="muted" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${(() => { const fi = m.fileId && AD.filesAll.find(x => x._id === m.fileId); return fi ? esc(fi.name) : "Sin comprobante"; })()}</span>
+          <button type="button" class="btn sm" id="eFile">${m.fileId ? "Reemplazar" : "Adjuntar"}</button>${m.fileId ? `<button type="button" class="btn sm" id="eFileQ">Quitar</button>` : ""}</div></div>
       </div>${m.ref || m.movVinculado ? `<div class="note">Este movimiento viene de un pago o cobro registrado: al guardar también se corrigen la fecha, el monto y la cuenta allá.</div>` : ""}</div>
       <div class="df"><button class="btn" data-close>Cancelar</button><button class="btn pri" id="eOk">Guardar cambios</button></div></div>`);
     fmtIn("#eM");
     const syncK = () => { const k = $("#eK"); if (!k) return; const t = $("#eT").value; k.innerHTML = cats(t).map(x => `<option ${x === m.categoria ? "selected" : ""}>${esc(x)}</option>`).join(""); };
     if (!tr) { $("#eT").onchange = syncK; syncK(); }
+    let nuevoFile = null, quitarFile = false;
+    $("#eFile").onclick = async () => { const [x] = await elegirArchivo(); if (!x) return; if (!tipoArchivo(x)) { toast("Formato no admitido: PDF o imagen"); return; } nuevoFile = x; quitarFile = false; $("#eFileN").textContent = "Nuevo: " + x.name; $("#eFileN").style.color = "#15803d"; };
+    if ($("#eFileQ")) $("#eFileQ").onclick = () => { nuevoFile = null; quitarFile = true; $("#eFileN").textContent = "Se va a quitar el comprobante"; $("#eFileN").style.color = "#b91c1c"; };
     $("#eOk").onclick = async () => {
       const monto = parseMoney($("#eM").value); if (!monto) { toast("Poné el monto"); return; }
       const fecha = $("#eF").value || m.fecha, cuentaId = $("#eC").value;
@@ -385,6 +391,9 @@
       else { b.tipo = $("#eT").value; b.categoria = $("#eK").value; const oid = $("#eO").value; b.opId = oid || null; b.opNum = oid ? (opById(oid) || {}).num || null : null; }
       const bt = $("#eOk"); bt.disabled = true;
       try {
+        // comprobante: el anterior queda guardado en el historial; el movimiento pasa a apuntar al nuevo
+        if (nuevoFile) { const row = await subirArchivo(nuevoFile, { cat: "Comprobante de caja", opId: b.opId || null, opNum: b.opNum || null }); if (m.fileId) b.fileAnterior = m.fileId; b.fileId = row._id; }
+        else if (quitarFile) { b.fileAnterior = m.fileId; b.fileId = null; }
         await guardar("movs", m._id, b);
         // lo vinculado
         for (const x of AD.cxp) if ((x.pagos || []).some(p => p.movId === m._id)) { const nb = clone(x); delete nb._id; nb.pagos = nb.pagos.map(p => p.movId === m._id ? Object.assign(p, { fecha, monto, cuentaId }) : p); await guardar("cxp", x._id, nb); }
