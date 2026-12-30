@@ -114,10 +114,12 @@ cargarGis().catch(() => {});
 /* Pide permiso para mandar el mail desde la cuenta del vendedor. Se llama apenas se toca "Enviar". */
 // En celulares y navegadores dentro de apps (WhatsApp, Instagram, Gmail) la ventana de permiso de Google falla
 // ("origin parameter is required"): ahí no se pide y el aviso a comercial sale desde la plataforma.
-const MOVIL = /Android|iPhone|iPad|iPod|Mobile|FBAN|FBAV|Instagram|WhatsApp|Line\//i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+// Navegador interno de una app (WhatsApp, Gmail, Instagram, Facebook, app de Google): ahí Google bloquea el permiso.
+const EN_APP = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|GSA\/|; wv\)|\bwv\b|WebView|Gmail/i.test(navigator.userAgent);
+const MOVIL = EN_APP;
 function tokenGmail() {
   if (gTok && Date.now() < gExp) return Promise.resolve(gTok);
-  if (MOVIL) return Promise.reject(new Error("celular"));
+  if (EN_APP) return Promise.reject(new Error("navegador de app"));
   return new Promise((res, rej) => {
     const t = setTimeout(() => rej(new Error("Google no respondió")), 45000);
     const ok = res, ko = rej; res = v => { clearTimeout(t); ok(v); }; rej = e => { clearTimeout(t); ko(e); };
@@ -237,6 +239,12 @@ function pintarFaltan() {
 $("#fv").addEventListener("input", pintarFaltan); $("#fv").addEventListener("change", pintarFaltan);
 { const ps = pintarSlots; pintarSlots = function () { const r = ps.apply(this, arguments); try { pintarFaltan(); } catch (e) {} return r; }; }
 
+if (EN_APP) {
+  const av = document.createElement("div");
+  av.style.cssText = "background:#fff7d6;border:1px solid #f3dd8a;color:#7a5a00;border-radius:12px;padding:10px 14px;margin:0 0 14px;font-size:.9rem";
+  av.innerHTML = "<b>Abriste la plataforma dentro de una app.</b> Para que el mail salga desde <b>tu</b> cuenta, abrila en Chrome o Safari: tocá ⋮ o el ícono de compartir → <b>Abrir en el navegador</b>. Si la mandás desde acá, igual se guarda y comercial recibe el aviso desde la plataforma.";
+  $("#fv").prepend(av);
+}
 $("#fv").onsubmit = async e => {
   e.preventDefault();
   const d = datos();
@@ -316,7 +324,7 @@ ATAuth.requerir("ventas", "Cargar venta").then(u => { USER = u; $("#who").textCo
 </script>
 <script>
 /* aviso de versión nueva: si se publicó un cambio, ofrece recargar */
-(function(){ const V="1798650361"; let avisado=false;
+(function(){ const V="1798650520"; let avisado=false;
   async function chk(){ try{ const r=await fetch("version.txt?_="+Date.now(),{cache:"no-store"}); const t=(await r.text()).trim(); if(t&&t!==V&&!avisado){ avisado=true;
     const d=document.createElement("div"); d.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:#1a1a2e;color:#fff;padding:10px 16px;border-radius:10px;font:600 14px Inter,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)";
     d.innerHTML='Hay una versión nueva de la plataforma. <button style="margin-left:10px;background:#e91e8c;color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer">Recargar</button>';
