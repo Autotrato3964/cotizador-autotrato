@@ -112,9 +112,15 @@ let gTok = null, gExp = 0, gisListo = null;
 function cargarGis() { if (!gisListo) gisListo = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); return gisListo; }
 cargarGis().catch(() => {});
 /* Pide permiso para mandar el mail desde la cuenta del vendedor. Se llama apenas se toca "Enviar". */
+// En celulares y navegadores dentro de apps (WhatsApp, Instagram, Gmail) la ventana de permiso de Google falla
+// ("origin parameter is required"): ahí no se pide y el aviso a comercial sale desde la plataforma.
+const MOVIL = /Android|iPhone|iPad|iPod|Mobile|FBAN|FBAV|Instagram|WhatsApp|Line\//i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function tokenGmail() {
   if (gTok && Date.now() < gExp) return Promise.resolve(gTok);
+  if (MOVIL) return Promise.reject(new Error("celular"));
   return new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error("Google no respondió")), 45000);
+    const ok = res, ko = rej; res = v => { clearTimeout(t); ok(v); }; rej = e => { clearTimeout(t); ko(e); };
     if (!(window.google && google.accounts && google.accounts.oauth2)) return rej(new Error("No cargó Google"));
     google.accounts.oauth2.initTokenClient({ client_id: GOOGLE_CLIENT, scope: "https://www.googleapis.com/auth/gmail.send", hint: USER && USER.email,
       callback: r => { if (r.error) return rej(new Error(r.error)); gTok = r.access_token; gExp = Date.now() + (r.expires_in - 60) * 1000; res(gTok); },
@@ -266,7 +272,7 @@ $("#fv").onsubmit = async e => {
       if (enviado) await sb.from("ventas").update({ mail_enviado: true }).eq("id", id);
     }
     if (!enviado) await sb.functions.invoke("aviso-venta", { body: { id } }).catch(() => {});
-    toast(enviado ? "¡Venta enviada! El mail salió desde tu cuenta con copia a comercial." : "¡Venta enviada! Comercial recibió el aviso.", 5000);
+    toast(enviado ? "¡Venta enviada! El mail salió desde tu cuenta con copia a comercial." : "¡Venta enviada! Comercial recibió el aviso por mail.", 5000);
     $("#fv").reset(); SLOTS.forEach(s => files[s.k] = []); pintarSlots(); $("#asunto").textContent = "Asunto: —";
     tab("mias");
   } catch (err) { toast("No se pudo enviar: " + err.message, 6000); }
@@ -310,7 +316,7 @@ ATAuth.requerir("ventas", "Cargar venta").then(u => { USER = u; $("#who").textCo
 </script>
 <script>
 /* aviso de versión nueva: si se publicó un cambio, ofrece recargar */
-(function(){ const V="1798643506"; let avisado=false;
+(function(){ const V="1798650361"; let avisado=false;
   async function chk(){ try{ const r=await fetch("version.txt?_="+Date.now(),{cache:"no-store"}); const t=(await r.text()).trim(); if(t&&t!==V&&!avisado){ avisado=true;
     const d=document.createElement("div"); d.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:#1a1a2e;color:#fff;padding:10px 16px;border-radius:10px;font:600 14px Inter,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)";
     d.innerHTML='Hay una versión nueva de la plataforma. <button style="margin-left:10px;background:#e91e8c;color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer">Recargar</button>';
