@@ -306,7 +306,7 @@
   function pagosSinImputar() {
     const refs = new Set(AD.movs.map(m => m.ref).filter(Boolean));
     const out = [];
-    opsAdm().forEach(o => (AD.pagosAll[o._id] || []).forEach(p => { if (PLATA.includes(p.medio) && !refs.has(`pago:${o._id}:${p.id}`)) out.push({ o, p }); }));
+    opsAdm().forEach(o => (AD.pagosAll[o._id] || []).forEach(p => { if (PLATA.includes(p.medio) && !p.cargadoManual && !refs.has(`pago:${o._id}:${p.id}`)) out.push({ o, p }); }));
     return out.sort((a, b) => String(a.p.fecha).localeCompare(b.p.fecha));
   }
   function vCaja(el) {
@@ -457,26 +457,57 @@
     const c = cfg();
     const caja = (c.cuentas.find(x => x.tipo === "caja") || c.cuentas[0] || {}).id;
     const banco = (c.cuentas.find(x => x.tipo === "banco") || c.cuentas[0] || {}).id;
+    // ingresos cargados a mano que todavía no están vinculados a un cobro
+    const libres = AD.movs.filter(m => m.tipo === "ingreso" && !m.ref).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    const dias = (a, b) => Math.abs((new Date(a) - new Date(b)) / 864e5);
+    const usados = new Set();
+    const sugerido = p => { const m = libres.find(m => !usados.has(m._id) && Math.abs(num(m.monto) - num(p.monto)) < 1 && dias(m.fecha, p.fecha) <= 20); if (m) usados.add(m._id); return m ? m._id : ""; };
+    const optsMov = sel => `<option value="">— No está cargado —</option>` + libres.slice(0, 200).map(m => `<option value="${esc(m._id)}" ${m._id === sel ? "selected" : ""}>${esc(fCorta(m.fecha))} · ${esc(money(m.monto))} · ${esc(cuentaNom(m.cuentaId))} · ${esc((m.concepto || "").slice(0, 40))}</option>`).join("");
     modal(`<div class="dlg wide"><div class="dh"><b>Pasar cobros de clientes a caja</b><button class="x" data-close>×</button></div>
-      <div class="db"><div class="note">Son los pagos registrados en "Pagos del cliente" de cada operación (efectivo, transferencia o tarjeta). Elegí a qué cuenta entró cada uno.</div>
-      <div class="card"><div class="scroll"><table class="t"><thead><tr><th></th><th>Fecha</th><th>OP</th><th>Cliente</th><th>Concepto</th><th>Medio</th><th class="r">Monto</th><th>Cuenta</th></tr></thead><tbody>
-      ${lista.map(({ o, p }, i) => `<tr data-i="${i}"><td><input type="checkbox" checked style="width:auto"></td><td>${esc(fCorta(p.fecha))}</td><td>${esc(o.num)}</td><td>${esc(clean(o.cliente?.nombre))}</td><td>${esc(p.tipo)}</td><td>${esc(p.medio)}</td><td class="r">${esc(money(p.monto, o.moneda))}</td>
-        <td>${selCuentas("ic" + i, p.medio === "Efectivo" ? caja : banco)}</td></tr>`).join("")}
+      <div class="db"><div class="note">Son los pagos registrados en "Pagos del cliente" de cada operación (efectivo, transferencia o tarjeta).<br>
+        • Si todavía <b>no</b> los cargaste: elegí la cuenta y tocá <b>Pasar a caja</b>.<br>
+        • Si <b>ya los cargaste a mano</b>: en "Ya cargado como" elegí ese movimiento (si coincide monto y fecha ya aparece elegido) y tocá <b>Ya están cargados a mano</b>. Así no se duplican.</div>
+      <div class="card"><div class="scroll"><table class="t"><thead><tr><th></th><th>Fecha</th><th>OP</th><th>Cliente</th><th>Concepto</th><th class="r">Monto</th><th>Cuenta</th><th>Ya cargado como</th></tr></thead><tbody>
+      ${lista.map(({ o, p }, i) => `<tr data-i="${i}"><td><input type="checkbox" checked style="width:auto"></td><td>${esc(fCorta(p.fecha))}</td><td>${esc(o.num)}</td><td>${esc(clean(o.cliente?.nombre))}</td><td>${esc(p.tipo)}<br><small class="muted">${esc(p.medio)}</small></td><td class="r">${esc(money(p.monto))}</td>
+        <td>${selCuentas("ic" + i, p.medio === "Efectivo" ? caja : banco)}</td><td><select class="vinc" style="max-width:260px">${optsMov(sugerido(p))}</select></td></tr>`).join("")}
       </tbody></table></div></div></div>
-      <div class="df"><button class="btn" data-close>Cancelar</button><button class="btn pri" id="iOk">Pasar a caja</button></div></div>`);
+      <div class="df"><button class="btn" data-close>Cancelar</button><span style="flex:1"></span><button class="btn" id="iMan">Ya están cargados a mano</button><button class="btn pri" id="iOk">Pasar a caja</button></div></div>`);
     $("#iOk").onclick = async () => {
       const b = $("#iOk"); b.disabled = true; let n = 0;
       for (const tr of $$("#modal tbody tr")) {
         if (!tr.querySelector("input[type=checkbox]").checked) continue;
         const { o, p } = lista[+tr.dataset.i];
         try {
-          await guardar("movs", "m" + uid(), { tipo: "ingreso", fecha: p.fecha || todayISO(), monto: num(p.monto), cuentaId: tr.querySelector("select").value, categoria: "Cobro a cliente", concepto: `${p.tipo} · ${clean(o.cliente?.nombre)}`, opId: o._id, opNum: o.num, ref: `pago:${o._id}:${p.id}`, fileId: p.fileId || null, creado: new Date().toISOString(), por: S.uid || null });
+          await guardar("movs", "m" + uid(), { tipo: "ingreso", fecha: p.fecha || todayISO(), monto: num(p.monto), cuentaId: tr.querySelector("select").value, categoria: "Cobro a cliente", concepto: `${p.tipo} · ${clean(o.cliente?.nombre)}`, opId: o._id, opNum: o.num || null, ref: `pago:${o._id}:${p.id}`, fileId: p.fileId || null, creado: new Date().toISOString(), por: S.uid || null });
           n++;
         } catch (x) { err(x); }
       }
       closeModal(); toast(`${n} cobro${n === 1 ? "" : "s"} pasado${n === 1 ? "" : "s"} a caja`);
     };
+    $("#iMan").onclick = async () => {
+      const b = $("#iMan"); b.disabled = true; let n = 0;
+      for (const tr of $$("#modal tbody tr")) {
+        if (!tr.querySelector("input[type=checkbox]").checked) continue;
+        const { o, p } = lista[+tr.dataset.i]; const movId = tr.querySelector(".vinc").value;
+        try {
+          if (movId) {
+            // vincula el movimiento cargado a mano con el cobro (y con la OP)
+            const m = AD.movs.find(x => x._id === movId); const nb = clone(m); delete nb._id;
+            Object.assign(nb, { ref: `pago:${o._id}:${p.id}`, opId: nb.opId || o._id, opNum: nb.opNum || o.num || null, categoria: nb.categoria || "Cobro a cliente" });
+            await guardar("movs", movId, nb);
+          } else {
+            // sin movimiento elegido: solo se marca el cobro como cargado a mano
+            const snap = await S.db.doc("pagos/" + o._id).get(); const d = snap.exists ? clone(snap.data()) : { items: [] };
+            d.items = (d.items || []).map(x => x.id === p.id ? Object.assign({}, x, { cargadoManual: true, cargadoManualPor: S.uid || null, cargadoManualEl: new Date().toISOString() }) : x);
+            await S.db.doc("pagos/" + o._id).set(d);
+          }
+          n++;
+        } catch (x) { err(x); }
+      }
+      closeModal(); toast(`${n} cobro${n === 1 ? "" : "s"} marcado${n === 1 ? "" : "s"} como cargado${n === 1 ? "" : "s"} a mano`);
+    };
   }
+
   function exportarMovs(movs) {
     if (!window.XLSX) { toast("No cargó el generador de Excel"); return; }
     const filas = [...movs].reverse().map(m => ({ "Fecha": fCorta(m.fecha), "Tipo": m.tipo, "Concepto": m.concepto, "Categoría": m.categoria, "Cuenta": cuentaNom(m.cuentaId), "Cuenta destino": m.cuentaDestinoId ? cuentaNom(m.cuentaDestinoId) : "", "OP": m.opNum || "", "Ingreso": m.tipo === "ingreso" ? num(m.monto) : null, "Egreso": m.tipo === "egreso" ? num(m.monto) : null, "Transferencia": m.tipo === "transferencia" ? num(m.monto) : null, "Cargado": tsTxt(m.creado), "Por": quien(m.por) }));
